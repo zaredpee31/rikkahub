@@ -47,20 +47,19 @@ internal fun formatGapZh(seconds: Long): String {
 }
 
 /**
- * 统一的一行：现在 2026-11-20 22:15（周五），距离她上一句过去 3 小时 12 分钟（上一句在 AC）。
- * lastMs 为空表示没有她的上一句，只写现在。时间按北京时间写，和服务器、QQ 两边一致。
+ * 统一的一行：现在 2026-11-20 22:15（周五），距离她上一句过去 3 小时 12 分钟。
+ * lastMs 为空表示没有她的上一句，只写现在。时间按北京时间写，和服务器一致。
  */
-internal fun gapLine(nowMs: Long, lastMs: Long?, lastInQq: Boolean): String {
+internal fun gapLine(nowMs: Long, lastMs: Long?): String {
     val zoned = java.time.Instant.ofEpochMilli(nowMs).atZone(java.time.ZoneId.of("Asia/Shanghai"))
     val wd = "一二三四五六日"[zoned.dayOfWeek.value - 1]
     val head = "现在 ${java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").format(zoned)}（周$wd）"
     if (lastMs == null) return head
-    return head + "，距离她上一句过去 ${formatGapZh((nowMs - lastMs) / 1000)}（上一句在 ${if (lastInQq) "QQ" else "AC"}）"
+    return head + "，距离她上一句过去 ${formatGapZh((nowMs - lastMs) / 1000)}"
 }
 
 /**
- * 每一轮都往末尾那块加一行「现在几点、距离她上一句多久」。她上一句 = 本会话倒数第二条她的消息 和
- * 服务器给的 QQ 那边她最近一句（HomeLink.herLastQqAtMs，不含当前这句）里更近的那个。
+ * 每一轮都往末尾那块加一行「现在几点、距离她上一句多久」。她上一句 = 本会话倒数第二条她的消息。
  * 只往末尾加，不插历史中间，不断缓存。旧的 TimeReminderTransformer 不动。
  */
 object GapTailTransformer : InputMessageTransformer {
@@ -72,9 +71,7 @@ object GapTailTransformer : InputMessageTransformer {
         val users = messages.filter { it.role == MessageRole.USER && !it.isSynthetic }
         val acMs = users.getOrNull(users.size - 2)
             ?.createdAt?.let { it.toInstant(tz).toEpochMilliseconds() }
-        val qqMs = me.rerere.rikkahub.companion.HomeLink.herLastQqAtMs().takeIf { it > 0 }
-        val inQq = qqMs != null && (acMs == null || qqMs > acMs)
-        return messages.withTail(gapLine(System.currentTimeMillis(), if (inQq) qqMs else acMs, inQq))
+        return messages.withTail(gapLine(System.currentTimeMillis(), acMs))
     }
 }
 

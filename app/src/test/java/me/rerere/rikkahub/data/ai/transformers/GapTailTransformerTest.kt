@@ -20,19 +20,19 @@ class GapTailTransformerTest {
     }
 
     @Test
-    fun `gapLine writes Beijing time and where the last message was`() {
+    fun `gapLine writes Beijing time and gap`() {
         // 2026-11-20 22:15 北京时间 = 14:15 UTC，周五
         val now = java.time.ZonedDateTime.of(2026, 11, 20, 14, 15, 0, 0, java.time.ZoneOffset.UTC)
             .toInstant().toEpochMilli()
         val threeH12 = now - (3 * 3600 + 12 * 60) * 1000L
         assertEquals(
-            "现在 2026-11-20 22:15（周五），距离她上一句过去 3 小时 12 分钟（上一句在 AC）",
-            gapLine(now, threeH12, lastInQq = false),
+            "现在 2026-11-20 22:15（周五），距离她上一句过去 3 小时 12 分钟",
+            gapLine(now, threeH12),
         )
         assertEquals(
-            "现在 2026-11-20 22:15（周五），距离她上一句过去 不到 1 分钟（上一句在 QQ）",
-            gapLine(now, now - 20_000L, lastInQq = true),
+            "现在 2026-11-20 22:15（周五），距离她上一句过去 不到 1 分钟",
+            gapLine(now, now - 20_000L),
         )
-        assertEquals("现在 2026-11-20 22:15（周五）", gapLine(now, null, lastInQq = false))
+        assertEquals("现在 2026-11-20 22:15（周五）", gapLine(now, null))
     }
 }
