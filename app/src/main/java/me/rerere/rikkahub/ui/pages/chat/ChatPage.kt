@@ -109,8 +109,6 @@ import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.Avatar
 import me.rerere.rikkahub.data.model.Conversation
 import me.rerere.rikkahub.data.repository.WorkspaceRepository
-import me.rerere.rikkahub.music.NowPlaying
-import me.rerere.rikkahub.music.NowPlayingPermissionGate
 import me.rerere.rikkahub.service.ChatError
 import me.rerere.rikkahub.ui.components.ai.ChatAttachmentPickerActions
 import me.rerere.rikkahub.ui.components.ai.ChatInput
@@ -384,17 +382,13 @@ private fun ChatPageContent(
         if (currentChatModel == null) {
             toaster.show("请先选择模型", type = ToastType.Error)
         } else {
-            vm.handleMessageSend(
-                NowPlaying.attachTo(listOf(UIMessagePart.Text(text = text, metadata = metadata)))
-            )
+            vm.handleMessageSend(listOf(UIMessagePart.Text(text = text, metadata = metadata)))
             scope.launch {
                 delay(100.milliseconds)
                 chatListState.requestScrollToItem(conversation.currentMessages.size + 5)
             }
         }
     }
-    // 一起听歌：没开通知使用权时弹一次引导
-    NowPlayingPermissionGate()
     val attachmentPickerActions = rememberChatAttachmentPickerActions(
         inputState = inputState,
         setting = setting,
@@ -487,8 +481,7 @@ private fun ChatPageContent(
                                 messageId = inputState.editingMessage!!,
                             )
                         } else {
-                            // 切歌后第一条消息带上 [正在听:歌名-歌手]
-                            vm.handleMessageSend(NowPlaying.attachTo(inputState.getContents()))
+                            vm.handleMessageSend(inputState.getContents())
                             scope.launch {
                                 delay(100.milliseconds)
                                 chatListState.requestScrollToItem(conversation.currentMessages.size + 5)
@@ -504,7 +497,7 @@ private fun ChatPageContent(
                             )
                         } else {
                             vm.handleMessageSend(
-                                content = NowPlaying.attachTo(inputState.getContents()),
+                                content = inputState.getContents(),
                                 answer = false
                             )
                             scope.launch {
@@ -542,8 +535,8 @@ private fun ChatPageContent(
                     },
                     onEdit = {
                         inputState.editingMessage = it.id
-                        // 编辑时输入框里不显示听歌暗号
-                        inputState.setContents(NowPlaying.stripTag(it.parts))
+                        // 编辑时输入框里不显示附上的网页内容
+                        inputState.setContents(me.rerere.rikkahub.webpage.WebPages.stripParts(it.parts))
                     },
                     onForkMessage = {
                         scope.launch {

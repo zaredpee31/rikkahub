@@ -94,6 +94,24 @@ object WebPages {
     /** 显示和编辑时去掉网页内容 */
     fun strip(text: String): String = blockRegex.replace(text, "")
 
+    // 旧版听歌功能留在聊天记录里的 [正在听:…] [点歌:…]，显示和编辑时藏掉
+    private val oldMusicTagRegex = Regex("""\[(?:正在听|点歌)[:：][^\[\]\n]*\]\n?""")
+
+    /** 气泡显示用：去掉网页内容和旧听歌暗号 */
+    fun stripForDisplay(text: String): String = strip(text.replace(oldMusicTagRegex, ""))
+
+    /** 编辑时：去掉附上的网页内容、旧版网页带来的图和旧听歌暗号 */
+    fun stripParts(parts: List<UIMessagePart>): List<UIMessagePart> =
+        stripImages(parts).mapNotNull { part ->
+            if (part !is UIMessagePart.Text) return@mapNotNull part
+            val stripped = stripForDisplay(part.text)
+            when {
+                stripped == part.text -> part
+                stripped.isBlank() -> null
+                else -> UIMessagePart.Text(text = stripped)
+            }
+        }
+
     private fun toBlock(page: WebPage): String {
         val title = page.title
         val header = when {

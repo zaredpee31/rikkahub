@@ -99,9 +99,6 @@ import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.AssistantAffectScope
 import me.rerere.rikkahub.data.model.MessageNode
 import me.rerere.rikkahub.data.model.replaceRegexes
-import me.rerere.rikkahub.music.NowPlaying
-import me.rerere.rikkahub.music.SongCard
-import me.rerere.rikkahub.music.SongRequests
 import me.rerere.rikkahub.ui.components.richtext.ZoomableAsyncImage
 import me.rerere.rikkahub.ui.components.richtext.buildMarkdownPreviewHtml
 import me.rerere.rikkahub.ui.components.sticker.StickerMarkdownBlock
@@ -502,17 +499,15 @@ private fun MessagePartsBlock(
                         val webStatuses = remember(part.text, role) {
                             if (role == MessageRole.USER) WebPages.statuses(part.text) else emptyList()
                         }
-                        // 先藏掉  和网页内容，消息里存的、发给模型的还是原文
+                        // 先藏掉网页内容和旧听歌暗号，消息里存的、发给模型的还是原文
                         // 此刻 <trace> 也先剥出来，挂在下面做小条
                         val traced = remember(part.text, role) {
-                            val t = NowPlaying.stripTag(part.text)
+                            val t = WebPages.stripForDisplay(part.text)
                             if (role == MessageRole.ASSISTANT) me.rerere.rikkahub.companion.CikeTrace.strip(t)
                             else me.rerere.rikkahub.companion.Traced(t, null)
                         }
                         val rawText = traced.text
-                        //  拿出来做成卡片，显示在这段文字下面
-                        val songs = remember(rawText) { SongRequests.find(rawText) }
-                        val visibleText = SongRequests.strip(rawText).replaceRegexes(
+                        val visibleText = rawText.replaceRegexes(
                             assistant = assistant,
                             scope = affectScope,
                             visual = true,
@@ -577,11 +572,6 @@ private fun MessagePartsBlock(
                             )
                         } else {
                             renderText(visibleText)
-                        }
-
-                        // 点歌卡片，点了才放，不自动播放
-                        songs.fastForEach { song ->
-                            SongCard(song = song)
                         }
 
                         // 此刻：只露气味名，点开才看；还在流式写的时候不画
