@@ -10,6 +10,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.runtime.CompositionLocalProvider
+import me.rerere.rikkahub.ui.components.message.LocalTrpgFill
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -422,7 +423,12 @@ private fun ChatPageContent(
             AssistantBackground(setting = setting, modifier = Modifier.hazeSource(hazeState))
             if (chatSkin != null) SkinBackground(chatSkin, modifier = Modifier.fillMaxSize())
         }
-        CompositionLocalProvider(LocalGlassHazeState provides hazeState, LocalChatSkin provides chatSkin) {
+        CompositionLocalProvider(
+            LocalGlassHazeState provides hazeState,
+            LocalChatSkin provides chatSkin,
+            // 12-02 跑团直播间卡片的按钮：把「小葵：……」填进输入框，她自己确认再发
+            LocalTrpgFill provides { line -> if (inputState.textContent.text.isEmpty()) inputState.setMessageText(line) else inputState.appendText("\n" + line) },
+        ) {
         Scaffold(
             topBar = {
                 TopBar(
