@@ -1,5 +1,6 @@
 package me.rerere.rikkahub.ui.components.message
 
+import me.rerere.rikkahub.companion.BearHood
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.remember
@@ -70,7 +71,9 @@ fun ChatMessageUserAvatar(
                 textAlign = if (skinB?.name != null) TextAlign.End else null,
             )
             // 外框保持 28dp 不变：白边 3.3 / 57 按比例缩成 1.5dp，心形角标 20.2 / 57 缩成 10dp
-            if (skinB?.avatarFrame == "polaroid") {
+            if (skinB?.avatarFrame == "bearhood") {
+                BearHood(nickname, avatar, skinB?.avatarSize ?: 34f, mine = true)
+            } else if (skinB?.avatarFrame == "polaroid") {
                 MusiPolaroid(nickname, avatar, skinB?.avatarSize ?: 34f, skinB?.avatarLabel.orEmpty(), tilt = 4f, stack = true, badge = true)
             } else
             Box(modifier = (if (skinB?.avatarFrame == "polaroid") Modifier.musiFrame(4f) else Modifier).size((skinB?.avatarSize ?: 28f).dp)) {
@@ -157,7 +160,9 @@ fun ChatMessageAssistantAvatar(
         ) {
             if (useAssistantAvatar) {
                 if (showIcon) {
-                    if (skinB?.avatarFrame == "polaroid") {
+                    if (skinB?.avatarFrame == "bearhood") {
+                        BearHood(assistant.name, assistant.avatar, skinB?.avatarSize ?: 34f, mine = false, loading = loading)
+                    } else if (skinB?.avatarFrame == "polaroid") {
                         MusiPolaroid(assistant.name, assistant.avatar, skinB?.avatarSize ?: 34f, skinB?.avatarLabel.orEmpty(), loading = loading, tilt = -4f)
                     } else {
                     UIAvatar(

@@ -1,5 +1,7 @@
 package me.rerere.rikkahub.ui.components.ai
 
+import me.rerere.rikkahub.companion.BearPlusButton
+import me.rerere.rikkahub.companion.BearSendButton
 import me.rerere.rikkahub.companion.MusiPlusButton
 import androidx.compose.ui.text.style.TextAlign
 import android.util.Log
@@ -197,7 +199,8 @@ fun ChatInput(
     val focusManager = LocalFocusManager.current
 
     val skinInput = LocalChatSkin.current?.input
-    val capsule = skinInput?.layout == "capsule" || skinInput?.layout == "musi"
+    val capsule = skinInput?.layout == "capsule" || skinInput?.layout == "musi" || skinInput?.layout == "bear"
+    val bearIn = skinInput?.layout == "bear"
     // musi：表情、麦克风、药盒收进胶囊里面右侧，胶囊上面一根进度条
     val inside = skinInput?.layout == "musi"
     val iconSz = skinInput?.iconSize ?: 30f
@@ -301,7 +304,9 @@ fun ChatInput(
             val onTop = capsule && skinInput?.buttonsOnTop == true
             val plusBtn: @Composable () -> Unit = {
                 val plus = skinInput?.plusIcon
-                if (inside) {
+                if (bearIn) {
+                    BearPlusButton(settings.displaySetting.userNickname, settings.displaySetting.userAvatar, onMoreClick)
+                } else if (inside) {
                     MusiPlusButton(settings.displaySetting.userNickname, settings.displaySetting.userAvatar, onMoreClick)
                 } else if (plus != null) {
                     SkinIconImage(plus, skinInput?.plusSize ?: iconSz, "更多", modifier = Modifier.offset(y = (skinInput?.plusY ?: -10f).dp), onClick = onMoreClick)
@@ -320,7 +325,14 @@ fun ChatInput(
                 }
                 val showStop = loading && state.isEmpty()
                 val send = skinInput?.sendIcon
-                if (send != null) {
+                if (bearIn && !asrState.isRecording) {
+                    BearSendButton(
+                        stop = showStop,
+                        dim = state.isEmpty() && !showStop,
+                        onClick = { if (showStop || !state.isEmpty()) sendMessage() },
+                        onLongClick = { if (!state.isEmpty()) sendMessageWithoutAnswer() },
+                    )
+                } else if (send != null) {
                     SkinIconImage(
                         send, skinInput?.sendSize ?: iconSz, if (showStop) "停止" else "发送",
                         modifier = Modifier.offset(y = (skinInput?.sendY ?: 0f).dp).alpha(if (state.isEmpty() && !showStop) 0.6f else 1f),
@@ -846,7 +858,7 @@ private fun TextInputRow(
             )
         }
 
-        val capsuleRow = LocalChatSkin.current?.input?.layout.let { it == "capsule" || it == "musi" }
+        val capsuleRow = LocalChatSkin.current?.input?.layout.let { it == "capsule" || it == "musi" || it == "bear" }
         val capsulePadY = LocalChatSkin.current?.input?.padY ?: 2f
         // 上半部分输入区：BasicTextField 自己控制内边距，单行时上下留白约 6dp
         BasicTextField(
@@ -884,7 +896,7 @@ private fun TextInputRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     // NOIR 输入框左边：半透白圆底 + 灰色小人头像轮廓 + 一条竖分隔线，纯装饰不可点
-                    if (LocalChatSkin.current?.input?.layout.let { it != "capsule" && it != "musi" }) InputLeadingMark()
+                    if (LocalChatSkin.current?.input?.layout.let { it != "capsule" && it != "musi" && it != "bear" }) InputLeadingMark()
                     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                         if (state.textContent.text.isEmpty()) {
                             Text(

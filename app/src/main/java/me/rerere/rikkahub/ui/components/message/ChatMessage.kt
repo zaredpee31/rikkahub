@@ -1,5 +1,6 @@
 package me.rerere.rikkahub.ui.components.message
 
+import me.rerere.rikkahub.companion.bearBubble
 import me.rerere.rikkahub.companion.musiBubble
 import me.rerere.rikkahub.data.ai.tools.local.ASK_USER_TOOL_NAME
 import me.rerere.rikkahub.companion.musiPullUp
@@ -837,8 +838,10 @@ private fun ChatMessageBubble(
     val tailCorner = skinBubble?.tailRadius?.dp ?: BubbleTailCorner
     val sideTail = skinBubble?.sideTail == true
     val musiB = skinBubble?.avatarFrame == "polaroid"
+    val bearB = skinBubble?.avatarFrame == "bearhood"
     val shape = shapeOverride ?: when {
         musiB -> RoundedCornerShape(corner)
+        bearB -> RoundedCornerShape(corner)
         !tail -> RoundedCornerShape(corner)
         role == MessageRole.USER -> RoundedCornerShape(
             topStart = corner, topEnd = tailCorner, bottomEnd = if (sideTail) tailCorner else corner, bottomStart = corner,
@@ -849,7 +852,9 @@ private fun ChatMessageBubble(
     }
     val skinFillColor = skinColor(skinBubble?.color)
     val hazeState = LocalGlassHazeState.current
-    val glass = if (musiB && skinFillColor != null && shapeOverride == null) {
+    val glass = if (bearB && skinFillColor != null && shapeOverride == null) {
+        Modifier.bearBubble(role == MessageRole.USER, skinFillColor, corner)
+    } else if (musiB && skinFillColor != null && shapeOverride == null) {
         Modifier.musiBubble(role == MessageRole.USER, skinFillColor, corner, tail)
     } else if (skinBubble != null && skinFillColor != null && !skinBubble.glass) {
         val borderColor = skinColor(skinBubble.border)

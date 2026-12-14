@@ -1,5 +1,6 @@
 package me.rerere.rikkahub.ui.pages.chat
 
+import me.rerere.rikkahub.companion.BearTopBar
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import me.rerere.rikkahub.data.ai.mcp.McpManager
 import me.rerere.rikkahub.ui.components.ai.McpPickerSheet
@@ -771,7 +772,22 @@ private fun TopBar(
 
     val capsuleTop = LocalChatSkin.current?.topBar?.takeIf { it.layout == "capsule" }
     val musiTop = LocalChatSkin.current?.topBar?.takeIf { it.layout == "musi" }
-    if (musiTop != null) {
+    val bearTop = LocalChatSkin.current?.topBar?.takeIf { it.layout == "bear" }
+    if (bearTop != null) {
+        val openDrawerB: (() -> Unit)? = if (bigScreen) null else {
+            { scope.launch { drawerState.open() }; Unit }
+        }
+        BearTopBar(
+            top = bearTop,
+            assistantName = assistantName,
+            assistantAvatar = assistant.avatar,
+            onMenu = openDrawerB,
+            onNewChat = onNewChat,
+            onClickAvatar = onClickTitle,
+            mcpText = "MCP: $mcpCount",
+            onMcp = { showMcpSheet = true },
+        )
+    } else if (musiTop != null) {
         val openDrawerM: (() -> Unit)? = if (bigScreen) null else {
             { scope.launch { drawerState.open() }; Unit }
         }

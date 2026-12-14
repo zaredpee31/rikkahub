@@ -1,5 +1,7 @@
 package me.rerere.rikkahub.ui.components.message
 
+import me.rerere.rikkahub.companion.bearStacked
+import me.rerere.rikkahub.companion.BearChip
 import me.rerere.rikkahub.companion.musiStacked
 import me.rerere.rikkahub.companion.MusiChip
 import androidx.compose.ui.text.font.FontFamily
@@ -116,8 +118,9 @@ fun ColumnScope.ChatMessageActionButtons(
     val floorSub = skinColor(skinFloor?.subText)
     val floorTint = skinColor(skinFloor?.iconTint)
     val musiF = skinFloor?.style == "musi"
+    val bearF = skinFloor?.style == "bear"
     val floorBox: Modifier? = skinFloor?.let {
-        if (musiF) Modifier.musiStacked(pink = isUser) else Modifier.skinDashed(skinColor(it.color), skinColor(it.border), it.borderWidth, it.radius, it.dashed)
+        if (musiF) Modifier.musiStacked(pink = isUser) else if (bearF) Modifier.bearStacked(isUser) else Modifier.skinDashed(skinColor(it.color), skinColor(it.border), it.borderWidth, it.radius, it.dashed)
     }
     if (isUser) {
         // 用户侧：NOIR .mes[is_user] .mes_buttons 小胶囊，右对齐在气泡下面，不显示楼层、时间、统计
@@ -167,7 +170,10 @@ fun ColumnScope.ChatMessageActionButtons(
                 verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (musiF && floor != null) {
+                    if (bearF && floor != null) {
+                        BearChip("#$floor")
+                        Spacer(Modifier.width(6.dp))
+                    } else if (musiF && floor != null) {
                         MusiChip("#$floor", pink = false)
                         Spacer(Modifier.width(6.dp))
                     } else if (floor != null) {
