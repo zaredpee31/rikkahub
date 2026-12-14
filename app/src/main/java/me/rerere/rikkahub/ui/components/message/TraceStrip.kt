@@ -1,5 +1,6 @@
 package me.rerere.rikkahub.ui.components.message
 
+import me.rerere.rikkahub.companion.BearTraceStrip
 import me.rerere.rikkahub.companion.LocalChatSkin
 import me.rerere.rikkahub.companion.MusiTraceHead
 import me.rerere.rikkahub.companion.MusiTraceCard
@@ -41,6 +42,10 @@ import me.rerere.rikkahub.companion.TraceData
 fun TraceStrip(trace: TraceData, modifier: Modifier = Modifier) {
     val soft = MaterialTheme.colorScheme.onSurfaceVariant
     val accent = MaterialTheme.colorScheme.primary
+    if (LocalChatSkin.current?.bubbleThem?.avatarFrame == "bearhood") {
+        BearTraceStrip(trace, modifier)
+        return
+    }
     if (LocalChatSkin.current?.bubbleThem?.avatarFrame == "polaroid") {
         MusiTraceStrip(trace, modifier)
         return

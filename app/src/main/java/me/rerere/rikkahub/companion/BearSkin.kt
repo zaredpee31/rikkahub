@@ -35,8 +35,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.alpha
@@ -55,6 +58,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
@@ -88,15 +92,18 @@ val BearMilk = Color(0xFFFFFEFA)
 val BearOat = Color(0xFFF1D9B5)
 val BearOatDeep = Color(0xFFEBD0A8)
 val BearCaramel = Color(0xFFD9B99B)
-val BearLine = Color(0xFFC9A889)
+val BearLine = Color(0xFFB8957A)
 val BearInk = Color(0xFF5D4037)
-val BearSub = Color(0xFFBC9678)
+val BearSub = Color(0xFFA6866A)
+private val BearTag = Color(0xFFAE8E74)
 private val BearCheck = Color(0xFF9C7B66)
 private val BearPress = Color(0xFFC9A27E)
 
+fun isBearSkin(skin: ChatSkin?): Boolean = skin?.bubbleThem?.avatarFrame == "bearhood"
+
 private fun DrawScope.bearEar(c: Offset, r: Float, fill: Color, inner: Color) {
     drawCircle(fill, r, c)
-    drawCircle(BearLine, r, c, style = Stroke(0.8.dp.toPx()))
+    drawCircle(BearLine, r, c, style = Stroke(0.9.dp.toPx()))
     drawCircle(inner, r * 0.52f, c)
 }
 
@@ -106,7 +113,7 @@ fun DrawScope.bearHead(c: Offset, r: Float, face: Color = BearOatDeep) {
     bearEar(Offset(c.x - r * 0.7f, c.y - r * 0.68f), er, face, BearCream)
     bearEar(Offset(c.x + r * 0.7f, c.y - r * 0.68f), er, face, BearCream)
     drawCircle(face, r, c)
-    drawCircle(BearLine, r, c, style = Stroke(0.8.dp.toPx()))
+    drawCircle(BearLine, r, c, style = Stroke(0.9.dp.toPx()))
     drawOval(BearMilk, Offset(c.x - r * 0.42f, c.y + r * 0.02f), Size(r * 0.84f, r * 0.6f))
     drawCircle(BearInk, r * 0.09f, Offset(c.x - r * 0.4f, c.y - r * 0.12f))
     drawCircle(BearInk, r * 0.09f, Offset(c.x + r * 0.4f, c.y - r * 0.12f))
@@ -120,6 +127,16 @@ fun DrawScope.bearPaw(c: Offset, r: Float, color: Color) {
     drawCircle(color, t, Offset(c.x - r * 0.2f, c.y - r * 0.68f))
     drawCircle(color, t, Offset(c.x + r * 0.22f, c.y - r * 0.68f))
     drawCircle(color, t, Offset(c.x + r * 0.62f, c.y - r * 0.38f))
+}
+
+fun DrawScope.bearHeart(c: Offset, r: Float, color: Color) {
+    val p = Path().apply {
+        moveTo(c.x, c.y + r * 0.9f)
+        cubicTo(c.x - r * 1.6f, c.y - r * 0.1f, c.x - r * 0.7f, c.y - r * 1.3f, c.x, c.y - r * 0.4f)
+        cubicTo(c.x + r * 0.7f, c.y - r * 1.3f, c.x + r * 1.6f, c.y - r * 0.1f, c.x, c.y + r * 0.9f)
+        close()
+    }
+    drawPath(p, color)
 }
 
 /** 深咖格纹蝴蝶结，c 是结的中心，w 是总宽 */
@@ -197,76 +214,262 @@ fun BearHood(name: String, avatar: Avatar, size: Float, mine: Boolean, loading: 
     }
 }
 
-/** 气泡：奶白/燕麦底 + 淡咖细线 + 里面一圈虚线；她那边上沿冒两只熊耳，我这边左上趴小熊头、右下小爪印 */
-fun Modifier.bearBubble(mine: Boolean, fill: Color, radius: Dp): Modifier = this.drawWithContent {
-    val r = radius.toPx()
-    if (mine) {
-        val er = 7.dp.toPx()
-        bearEar(Offset(size.width - r - er * 0.4f, er * 0.3f), er, BearOatDeep, BearCream)
-        bearEar(Offset(size.width - r - er * 3.2f, er * 0.3f), er, BearOatDeep, BearCream)
+/** 气泡：先往上留一截地方给熊耳/小熊头，免得被裁掉。底下垫一层燕麦当厚度，外圈淡咖线、里圈浅线 */
+fun Modifier.bearBubble(mine: Boolean, fill: Color, radius: Dp): Modifier = this
+    .padding(top = if (mine) 9.dp else 14.dp)
+    .drawWithContent {
+        val r = radius.toPx()
+        val cr = CornerRadius(r)
+        if (mine) {
+            val er = 8.dp.toPx()
+            bearEar(Offset(r + er * 0.3f, 1.dp.toPx()), er, BearCaramel, BearCream)
+            bearEar(Offset(size.width - r - er * 0.3f, 1.dp.toPx()), er, BearCaramel, BearCream)
+        }
+        drawRoundRect(BearOatDeep, Offset(0f, 2.5.dp.toPx()), size, cr)
+        drawRoundRect(fill, cornerRadius = cr)
+        drawRoundRect(BearLine, cornerRadius = cr, style = Stroke(1.dp.toPx()))
+        val i = 3.dp.toPx()
+        drawRoundRect(
+            if (mine) BearCream else BearOat, Offset(i, i), Size(size.width - 2 * i, size.height - 2 * i),
+            CornerRadius((r - i).coerceAtLeast(2f)), style = Stroke(0.9.dp.toPx()),
+        )
+        drawContent()
+        if (!mine) {
+            bearHead(Offset(22.dp.toPx(), (-2).dp.toPx()), 10.dp.toPx())
+            bearPaw(Offset(size.width - 15.dp.toPx(), size.height - 9.dp.toPx()), 6.5.dp.toPx(), BearCaramel)
+            bearHeart(Offset(size.width - 26.dp.toPx(), 0f), 3.5.dp.toPx(), BearCaramel)
+        }
     }
-    drawRoundRect(fill, cornerRadius = CornerRadius(r))
-    drawRoundRect(BearLine, cornerRadius = CornerRadius(r), style = Stroke(0.9.dp.toPx()))
-    val i = 3.dp.toPx()
-    drawRoundRect(
-        if (mine) BearMilk else BearOat,
-        topLeft = Offset(i, i),
-        size = Size(size.width - 2 * i, size.height - 2 * i),
-        cornerRadius = CornerRadius((r - i).coerceAtLeast(2f)),
-        style = Stroke(0.9.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))),
-    )
-    drawContent()
-    if (!mine) {
-        bearHead(Offset(6.dp.toPx(), (-1).dp.toPx()), 7.dp.toPx())
-        bearPaw(Offset(size.width - 11.dp.toPx(), size.height - 6.dp.toPx()), 6.dp.toPx(), BearCaramel.copy(alpha = 0.75f))
-    }
-}
 
-/** 楼层条：奶白卡片，下面垫一层燕麦，里面一圈虚线 */
+/** 旧的楼层底板，留着不用 */
 fun Modifier.bearStacked(mine: Boolean): Modifier = this.drawBehind {
     val cr = CornerRadius(minOf(size.height / 2, 16.dp.toPx()))
     drawRoundRect(BearOat, Offset(0f, 2.5.dp.toPx()), size, cr)
     drawRoundRect(if (mine) BearCream else BearMilk, Offset.Zero, size, cr)
     drawRoundRect(BearLine, Offset.Zero, size, cr, style = Stroke(0.9.dp.toPx()))
-    val i = 2.5.dp.toPx()
-    drawRoundRect(
-        BearOat, Offset(i, i), Size(size.width - 2 * i, size.height - 2 * i), CornerRadius((cr.x - i).coerceAtLeast(2f)),
-        style = Stroke(0.8.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))),
-    )
 }
 
-/** 楼层号：一块小熊饼干 + 号码 */
+fun Modifier.bearRound(): Modifier = this.background(BearMilk, CircleShape).border(0.9.dp, BearLine, CircleShape)
+
 @Composable
 fun BearChip(text: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Canvas(Modifier.size(18.dp)) { bearCookie(Offset.Zero, size.minDimension) }
+        Canvas(Modifier.size(18.dp)) { bearCookie(Offset.Zero, this.size.minDimension) }
         Spacer(Modifier.width(3.dp))
         Text(text, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = BearSub, maxLines = 1)
     }
 }
 
-/** 饼干钮：压花饼干底 + 一个字 */
+/** 楼层号：号码直接印在一块饼干上 */
 @Composable
-fun BearCookieButton(label: String, size: Float, onClick: (() -> Unit)? = null) {
+fun BearFloorCookie(text: String) {
     Box(
         modifier = Modifier
-            .size(size.dp)
-            .then(if (onClick != null) Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick) else Modifier)
+            .heightIn(min = 24.dp)
+            .widthIn(min = 24.dp)
             .drawBehind {
-                val s = this.size.minDimension
-                val cr = CornerRadius(s * 0.28f)
+                val cr = CornerRadius(6.dp.toPx())
                 drawRoundRect(BearOatDeep, cornerRadius = cr)
                 drawRoundRect(BearLine, cornerRadius = cr, style = Stroke(0.8.dp.toPx()))
-                val d = s * 0.17f
-                listOf(Offset(d, d), Offset(s - d, d), Offset(d, s - d), Offset(s - d, s - d)).forEach { drawCircle(BearPress, s * 0.035f, it) }
-            },
+                val d = 4.dp.toPx()
+                listOf(Offset(d, d), Offset(size.width - d, d), Offset(d, size.height - d), Offset(size.width - d, size.height - d))
+                    .forEach { drawCircle(BearPress, 0.8.dp.toPx(), it) }
+            }
+            .padding(horizontal = 5.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, fontSize = (size * 0.42f).sp, lineHeight = (size * 0.46f).sp, fontWeight = FontWeight.Bold, color = BearInk)
+        Text(text, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif, color = BearInk, maxLines = 1)
     }
 }
 
-/** 顶栏：奶茶条纹底（JSON 的 fill），奶白胶囊冒两只熊耳、顶上格纹蝴蝶结；抽屉 / 我的兜帽头像 + 名字 / B E A R 四块饼干钮 */
+/** 剪尾时间牌 */
+@Composable
+fun BearTimeTag(text: String) {
+    Box(
+        modifier = Modifier
+            .drawBehind {
+                val n = 7.dp.toPx()
+                val p = Path().apply {
+                    moveTo(0f, 0f); lineTo(size.width, 0f); lineTo(size.width - n, size.height / 2)
+                    lineTo(size.width, size.height); lineTo(0f, size.height); close()
+                }
+                drawPath(p, BearTag)
+            }
+            .padding(start = 10.dp, end = 17.dp, top = 4.dp, bottom = 4.dp),
+    ) {
+        Text(text, fontSize = 10.sp, lineHeight = 12.sp, color = BearMilk, maxLines = 1)
+    }
+}
+
+/** 奶油小胶囊：左边一个小图，右边字 */
+@Composable
+fun BearPill(text: String, onClick: (() -> Unit)? = null, icon: (DrawScope.() -> Unit)? = null) {
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        modifier = Modifier
+            .height(24.dp)
+            .background(BearCream, shape)
+            .border(0.9.dp, BearLine, shape)
+            .then(if (onClick != null) Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick) else Modifier)
+            .padding(start = 4.dp, end = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        if (icon != null) Canvas(Modifier.size(16.dp)) { icon(this) } else Spacer(Modifier.width(4.dp))
+        Text(text, fontSize = 10.sp, lineHeight = 12.sp, color = BearInk, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+    }
+}
+
+/** 助手那一行：焦糖熊兜帽头像 + 名字/时间 + 想了想小胶囊（点了开关思考） */
+@Composable
+fun BearAssistantHead(
+    name: String,
+    avatar: Avatar,
+    avatarSize: Float,
+    loading: Boolean,
+    time: String,
+    think: String?,
+    onThink: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.padding(start = 2.dp, top = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        BearHood(name, avatar, avatarSize, mine = false, loading = loading)
+        Column {
+            Text(name, fontSize = 13.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, color = BearInk, maxLines = 1)
+            Text(time, fontSize = 9.sp, lineHeight = 11.sp, color = BearSub, maxLines = 1)
+        }
+        if (think != null) BearPill(think, onThink) { bearCookie(Offset.Zero, this.size.minDimension) }
+    }
+}
+
+/** 她那边气泡下面：小爪印 + 已读/送达 + 时间 */
+@Composable
+fun BearReadMark(read: Boolean, time: String, modifier: Modifier = Modifier) {
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Canvas(Modifier.size(10.dp)) { bearPaw(Offset(this.size.width / 2, this.size.height * 0.6f), this.size.minDimension * 0.45f, if (read) BearCaramel else BearLine) }
+        Text((if (read) "已读 " else "送达 ") + time, fontSize = 9.sp, lineHeight = 11.sp, color = BearSub, maxLines = 1)
+    }
+}
+
+/** 工具胶囊：不是小熊就照旧走 MUSI */
+@Composable
+fun BearOrMusiToolChip(name: String, seconds: String?, running: Boolean, failed: Boolean, onClick: () -> Unit) {
+    if (!isBearSkin(LocalChatSkin.current)) {
+        MusiToolChip(name, seconds, running, failed, onClick)
+        return
+    }
+    val angle = if (running) {
+        val t = rememberInfiniteTransition(label = "bearTool")
+        t.animateFloat(0f, 360f, infiniteRepeatable(tween(1600, easing = LinearEasing)), label = "bearTool").value
+    } else 0f
+    BearPill(name + (seconds?.let { " · $it" } ?: if (running) " · …" else ""), onClick) {
+        rotate(angle) { bearPaw(Offset(this.size.width / 2, this.size.height * 0.58f), this.size.minDimension * 0.42f, if (failed) BearLine else BearSub) }
+    }
+}
+
+/** 思考面板：不是小熊就照旧是 MUSI 的 CD 播放器 */
+@Composable
+fun BearOrMusiPanel(spinning: Boolean, content: @Composable () -> Unit) {
+    if (!isBearSkin(LocalChatSkin.current)) {
+        MusiPlayerPanel(spinning, content)
+        return
+    }
+    val shape = RoundedCornerShape(14.dp)
+    Column(
+        modifier = Modifier
+            .padding(start = 6.dp, end = 6.dp, bottom = 4.dp)
+            .fillMaxWidth()
+            .background(BearCream, shape)
+            .border(0.9.dp, BearLine, shape)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Canvas(Modifier.size(18.dp)) { bearHead(Offset(this.size.width / 2, this.size.height * 0.58f), this.size.minDimension * 0.32f) }
+            Text(if (spinning) "小熊在想…" else "小熊想了想", fontSize = 10.sp, color = BearSub)
+        }
+        Spacer(Modifier.height(4.dp))
+        content()
+    }
+}
+
+@Composable
+private fun BearRule() {
+    Box(Modifier.padding(vertical = 5.dp).size(width = 110.dp, height = 0.8.dp).background(BearOat))
+}
+
+/** 此刻：格纹蝴蝶结小签，点开是奶白小卡 */
+@Composable
+fun BearTraceStrip(trace: TraceData, modifier: Modifier = Modifier) {
+    val bow: DrawScope.() -> Unit = { checkBow(Offset(this.size.width / 2, this.size.height / 2), this.size.minDimension * 0.95f) }
+    if (trace.locked) {
+        Box(modifier) { BearPill("这一刻留给了自己 🔒", null, bow) }
+        return
+    }
+    var open by remember(trace) { mutableStateOf(false) }
+    Column(modifier = modifier) {
+        BearPill(
+            "气味：" + (trace.scent ?: "此刻") + (if (trace.hasBody) (if (open) "  ▾" else "  ▸") else ""),
+            if (trace.hasBody) ({ open = !open }) else null,
+            bow,
+        )
+        if (open && trace.hasBody) {
+            val shape = RoundedCornerShape(topStart = 3.dp, topEnd = 12.dp, bottomStart = 12.dp, bottomEnd = 12.dp)
+            Column(
+                modifier = Modifier
+                    .padding(start = 10.dp, top = 4.dp)
+                    .widthIn(max = 300.dp)
+                    .background(BearMilk, shape)
+                    .border(0.9.dp, BearLine, shape)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+            ) {
+                trace.moves.forEach { m ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(m.name, fontSize = 12.sp, lineHeight = 19.sp, color = BearInk)
+                        Text((if (m.up) "↑" else "↓") + (m.level?.let { " $it" } ?: ""), fontSize = 12.sp, color = BearSub, modifier = Modifier.padding(start = 10.dp))
+                    }
+                }
+                val picks = listOf("想要" to trace.want, "选了" to trace.chose, "忍住" to trace.held).mapNotNull { (k, v) -> v?.let { k to it } }
+                if (picks.isNotEmpty()) {
+                    if (trace.moves.isNotEmpty()) BearRule()
+                    picks.forEach { (label, v) ->
+                        Row {
+                            Text(label, fontSize = 12.sp, lineHeight = 19.sp, color = BearSub)
+                            Text(v, fontSize = 12.sp, lineHeight = 19.sp, color = BearInk, modifier = Modifier.padding(start = 8.dp))
+                        }
+                    }
+                }
+                trace.note?.let { note ->
+                    if (trace.moves.isNotEmpty() || picks.isNotEmpty()) BearRule()
+                    Text(note, fontSize = 12.sp, lineHeight = 19.sp, color = BearInk, fontStyle = FontStyle.Italic)
+                }
+            }
+        }
+    }
+}
+
+/** 圆圆的字母钮 */
+@Composable
+fun BearRoundLetter(label: String, size: Float, onClick: (() -> Unit)? = null) {
+    Box(
+        modifier = Modifier
+            .size(size.dp)
+            .bearRound()
+            .then(if (onClick != null) Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick) else Modifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, fontSize = (size * 0.44f).sp, lineHeight = (size * 0.5f).sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif, color = BearSub)
+    }
+}
+
+/** 旧的饼干钮，留着 */
+@Composable
+fun BearCookieButton(label: String, size: Float, onClick: (() -> Unit)? = null) = BearRoundLetter(label, size, onClick)
+
+/** 顶栏：上面一截奶茶条纹 + 一排小熊头和格纹蝴蝶结；下面奶白熊耳胶囊：≡ / 兜帽头像 + 名字 / B E A R 小圆钮 */
 @Composable
 fun BearTopBar(
     top: SkinTopBar,
@@ -281,53 +484,62 @@ fun BearTopBar(
     val ink = skinColor(top.text) ?: BearInk
     val sub = skinColor(top.subText) ?: BearSub
     val capsule = skinColor(top.capsuleColor) ?: BearMilk
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(top.fill?.let { Modifier.skinFill(it) } ?: Modifier)
-            .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(horizontal = top.padX.dp)
-            .padding(top = 12.dp, bottom = 8.dp),
-    ) {
+    val stripes = top.fill ?: SkinFill(stripes = listOf("#E9D3B4", "#F6EBDA"), stripeWidth = 6f)
+    Column(modifier = Modifier.fillMaxWidth().background(BearCream.copy(alpha = 0.96f)).padding(bottom = 8.dp)) {
+        Box(Modifier.fillMaxWidth().skinFill(stripes).windowInsetsPadding(WindowInsets.statusBars).height(14.dp))
+        Canvas(Modifier.fillMaxWidth().height(16.dp)) {
+            drawLine(BearLine, Offset(0f, 0f), Offset(this.size.width, 0f), 1.dp.toPx())
+            val n = 9
+            for (k in 0 until n) {
+                val x = this.size.width * (k + 0.5f) / n
+                if (k % 2 == 0) bearHead(Offset(x, 8.dp.toPx()), 5.dp.toPx())
+                else checkBow(Offset(x, 4.dp.toPx()), 13.dp.toPx())
+            }
+        }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .padding(horizontal = top.padX.dp)
+                .padding(top = 8.dp)
                 .height(top.capsuleHeight.coerceAtLeast(44f).dp)
                 .drawBehind {
-                    val h = size.height
-                    val er = 8.dp.toPx()
-                    bearEar(Offset(h * 0.9f, 2.dp.toPx()), er, BearOatDeep, BearCream)
-                    bearEar(Offset(size.width - h * 0.9f, 2.dp.toPx()), er, BearOatDeep, BearCream)
+                    val h = this.size.height
+                    val er = 9.dp.toPx()
+                    bearEar(Offset(h * 0.55f, 3.dp.toPx()), er, BearCaramel, BearCream)
+                    bearEar(Offset(this.size.width - h * 0.55f, 3.dp.toPx()), er, BearCaramel, BearCream)
+                    drawRoundRect(BearOatDeep, Offset(0f, 2.5.dp.toPx()), this.size, CornerRadius(h / 2))
                     drawRoundRect(capsule, cornerRadius = CornerRadius(h / 2))
-                    drawRoundRect(BearLine, cornerRadius = CornerRadius(h / 2), style = Stroke(0.9.dp.toPx()))
+                    drawRoundRect(BearLine, cornerRadius = CornerRadius(h / 2), style = Stroke(1.dp.toPx()))
                     val i = 3.dp.toPx()
-                    drawRoundRect(
-                        BearOat, Offset(i, i), Size(size.width - 2 * i, h - 2 * i), CornerRadius(h / 2 - i),
-                        style = Stroke(0.8.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))),
-                    )
+                    drawRoundRect(BearOat, Offset(i, i), Size(this.size.width - 2 * i, h - 2 * i), CornerRadius(h / 2 - i), style = Stroke(0.9.dp.toPx()))
                 }
-                .drawWithContent {
-                    drawContent()
-                    checkBow(Offset(size.width / 2, 1.dp.toPx()), 22.dp.toPx())
-                }
-                .padding(horizontal = 9.dp),
+                .padding(horizontal = 12.dp),
         ) {
             Row(modifier = Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (onMenu != null) BearCookieButton("≡", top.iconSize, onMenu)
+                if (onMenu != null) {
+                    Canvas(Modifier.size(26.dp).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onMenu)) {
+                        val w = this.size.width
+                        for (k in 0..2) {
+                            val y = this.size.height * (0.32f + k * 0.18f)
+                            drawLine(ink, Offset(w * 0.18f, y), Offset(w * 0.82f, y), 2.dp.toPx(), cap = StrokeCap.Round)
+                        }
+                    }
+                }
                 BearHood(assistantName, assistantAvatar, top.leftAvatarSize, mine = false, onClick = onClickAvatar)
                 Column(modifier = Modifier.weight(1f)) {
                     Text(assistantName, fontSize = 14.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         top.handle?.let { "$it · $mcpText" } ?: mcpText,
-                        fontSize = 9.sp, lineHeight = 11.sp, color = sub, maxLines = 1,
+                        fontSize = 9.sp, lineHeight = 11.sp, color = sub, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onMcp),
                     )
                 }
                 val letters = (top.buttons ?: "BEAR").padEnd(4).take(4).map { it.toString() }
-                BearCookieButton(letters[0], top.iconSize, onMcp)
-                BearCookieButton(letters[1], top.iconSize, onNewChat)
-                BearCookieButton(letters[2], top.iconSize)
-                BearCookieButton(letters[3], top.iconSize, onClickAvatar)
+                val bs = top.iconSize
+                BearRoundLetter(letters[0], bs, onMcp)
+                BearRoundLetter(letters[1], bs, onNewChat)
+                BearRoundLetter(letters[2], bs)
+                BearRoundLetter(letters[3], bs, onClickAvatar)
             }
         }
     }
@@ -341,20 +553,20 @@ fun BearTyping(text: String) {
     val shape = RoundedCornerShape(16.dp)
     Row(
         modifier = Modifier
-            .background(BearMilk.copy(alpha = 0.94f), shape)
+            .background(BearMilk.copy(alpha = 0.95f), shape)
             .border(0.9.dp, BearLine, shape)
             .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Canvas(Modifier.size(26.dp)) { bearHead(Offset(size.width / 2, size.height / 2 + 2.dp.toPx()), size.minDimension * 0.36f) }
+        Canvas(Modifier.size(26.dp)) { bearHead(Offset(this.size.width / 2, this.size.height / 2 + 2.dp.toPx()), this.size.minDimension * 0.36f) }
         repeat(3) { i ->
             Canvas(
                 Modifier.size(20.dp).graphicsLayer {
                     val k = ((ph.value * 3f - i) % 3f + 3f) % 3f
                     translationY = if (k < 1f) -sin(k * PI).toFloat() * 5.dp.toPx() else 0f
                 },
-            ) { bearCookie(Offset.Zero, size.minDimension) }
+            ) { bearCookie(Offset.Zero, this.size.minDimension) }
         }
         Text(text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = BearSub)
     }
@@ -364,10 +576,10 @@ fun BearTyping(text: String) {
 @Composable
 fun BearPlusButton(name: String, avatar: Avatar, onClick: () -> Unit) {
     Box(
-        modifier = Modifier.size(40.dp).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick),
+        modifier = Modifier.size(42.dp).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        BearHood(name, avatar, 36f, mine = true, onClick = onClick)
+        BearHood(name, avatar, 40f, mine = true, onClick = onClick)
     }
 }
 
@@ -377,14 +589,70 @@ fun BearPlusButton(name: String, avatar: Avatar, onClick: () -> Unit) {
 fun BearSendButton(stop: Boolean, dim: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
     Canvas(
         Modifier
-            .size(36.dp)
-            .alpha(if (dim) 0.6f else 1f)
+            .size(40.dp)
+            .alpha(if (dim) 0.7f else 1f)
             .combinedClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onLongClick = onLongClick, onClick = onClick),
     ) {
-        val r = size.minDimension / 2
-        drawCircle(BearCaramel, r)
+        val r = this.size.minDimension / 2
+        drawCircle(BearOatDeep, r, Offset(r, r + 2.dp.toPx()))
+        drawCircle(BearTag, r)
         drawCircle(BearLine, r, style = Stroke(0.9.dp.toPx()))
         if (stop) drawRoundRect(BearMilk, Offset(r * 0.62f, r * 0.62f), Size(r * 0.76f, r * 0.76f), CornerRadius(r * 0.15f))
         else bearPaw(Offset(r, r * 1.12f), r * 0.6f, BearMilk)
+    }
+}
+
+/** 输入区整块底板：格纹奶油底 + 上沿两只大熊耳 + 双层边 */
+fun Modifier.bearInputPanel(): Modifier = this
+    .padding(top = 12.dp)
+    .drawBehind {
+        val r = 22.dp.toPx()
+        val cr = CornerRadius(r)
+        val er = 13.dp.toPx()
+        bearEar(Offset(size.width * 0.2f, 2.dp.toPx()), er, BearCaramel, BearOat)
+        bearEar(Offset(size.width * 0.8f, 2.dp.toPx()), er, BearCaramel, BearOat)
+        drawRoundRect(BearCream, cornerRadius = cr)
+        val clip = Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, cr)) }
+        clipPath(clip) {
+            val step = 14.dp.toPx()
+            val band = 7.dp.toPx()
+            var x = 0f
+            while (x < size.width) { drawRect(BearOat.copy(alpha = 0.32f), Offset(x, 0f), Size(band, size.height)); x += step }
+            var y = 0f
+            while (y < size.height) { drawRect(BearOat.copy(alpha = 0.32f), Offset(0f, y), Size(size.width, band)); y += step }
+        }
+        drawRoundRect(BearLine, cornerRadius = cr, style = Stroke(1.dp.toPx()))
+        val i = 3.dp.toPx()
+        drawRoundRect(BearMilk, Offset(i, i), Size(size.width - 2 * i, size.height - 2 * i), CornerRadius(r - i), style = Stroke(0.9.dp.toPx()))
+    }
+    .padding(horizontal = 10.dp, vertical = 10.dp)
+
+/** 输入区上排的字小块：药盒 / 语音 / 表情 */
+@Composable
+fun BearTextChip(text: String, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(14.dp)
+    Box(
+        modifier = Modifier
+            .height(28.dp)
+            .background(BearMilk, shape)
+            .border(0.9.dp, BearLine, shape)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+            .padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, fontSize = 11.sp, lineHeight = 13.sp, color = BearInk, maxLines = 1)
+    }
+}
+
+@Composable
+fun BearMiniHead() {
+    Canvas(Modifier.size(22.dp)) { bearHead(Offset(this.size.width / 2, this.size.height * 0.58f), this.size.minDimension * 0.34f) }
+}
+
+@Composable
+fun BearCookiePair() {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Canvas(Modifier.size(26.dp)) { bearCookie(Offset.Zero, this.size.minDimension) }
+        Canvas(Modifier.size(26.dp)) { bearCookie(Offset.Zero, this.size.minDimension) }
     }
 }

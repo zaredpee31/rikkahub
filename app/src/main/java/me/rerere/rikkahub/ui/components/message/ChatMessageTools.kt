@@ -1,5 +1,6 @@
 package me.rerere.rikkahub.ui.components.message
 
+import me.rerere.rikkahub.companion.BearOrMusiToolChip
 import androidx.compose.foundation.layout.Arrangement
 import me.rerere.rikkahub.companion.MusiToolChip
 import androidx.compose.foundation.layout.Column
@@ -303,7 +304,7 @@ fun MusiToolStep(tool: UIMessagePart.Tool, loading: Boolean, assistant: Assistan
     val duration = rememberToolDuration(tool, loading)
     val images = tool.output.filterIsInstance<UIMessagePart.Image>()
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        MusiToolChip(
+        BearOrMusiToolChip(
             name = tool.toolName.substringAfterLast("__"),
             seconds = duration?.takeIf { it >= 100.milliseconds }?.toString(DurationUnit.SECONDS, 1),
             running = loading,

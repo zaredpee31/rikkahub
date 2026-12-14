@@ -1,5 +1,7 @@
 package me.rerere.rikkahub.ui.components.message
 
+import me.rerere.rikkahub.companion.BearReadMark
+import kotlinx.datetime.toJavaLocalDateTime
 import me.rerere.rikkahub.companion.bearBubble
 import me.rerere.rikkahub.companion.musiBubble
 import me.rerere.rikkahub.data.ai.tools.local.ASK_USER_TOOL_NAME
@@ -187,6 +189,7 @@ fun ChatMessage(
     var skinFoldOpen by remember(message.id) { mutableStateOf(false) }
     val musiThink = remember(message.id) { mutableStateOf(false) }
     val musiOn = message.role == MessageRole.ASSISTANT && LocalChatSkin.current?.bubbleThem?.avatarFrame == "polaroid"
+    val bearOn = message.role == MessageRole.ASSISTANT && LocalChatSkin.current?.bubbleThem?.avatarFrame == "bearhood"
     val skinFoldMode = message.role != MessageRole.USER && LocalChatSkin.current?.bubbleThem?.caption != null
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -202,7 +205,7 @@ fun ChatMessage(
             ) {
                 ChatMessageAssistantAvatar(
                     message = message,
-                    musiThink = if (musiOn) musiThink else null,
+                    musiThink = if (musiOn || bearOn) musiThink else null,
                     musiCaption = if (musiOn) LocalChatSkin.current?.bubbleThem?.caption else null,
                     onMusiCaption = { skinFoldOpen = !skinFoldOpen; musiThink.value = skinFoldOpen },
                     model = model,
@@ -248,12 +251,12 @@ fun ChatMessage(
             LocalTextStyle provides textStyle,
             LocalWorkspaceId provides assistant?.workspaceId?.toString(),
         ) {
-            CompositionLocalProvider(LocalSkinFold provides (if (skinFoldMode) skinFoldOpen else null), LocalMusiThink provides (if (musiOn) musiThink else null)) {
+            CompositionLocalProvider(LocalSkinFold provides (if (skinFoldMode) skinFoldOpen else null), LocalMusiThink provides (if (musiOn || bearOn) musiThink else null)) {
             val partsBlock = @Composable { Column(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
                 horizontalAlignment = if (message.role == MessageRole.USER) Alignment.End else Alignment.Start,
             ) {
-            if (musiOn && musiThink.value) {
+            if ((musiOn || bearOn) && musiThink.value) {
                 Column(Modifier.padding(top = 12.dp)) {
                     message.parts.filterIsInstance<UIMessagePart.Reasoning>().forEach { r ->
                         key(r.createdAt) { MusiThinkingPanel(r, assistant) }
@@ -280,6 +283,9 @@ fun ChatMessage(
 
         if (message.role == MessageRole.USER && LocalChatSkin.current?.bubbleMe?.avatarFrame == "polaroid" && !message.parts.isEmptyUIMessage()) {
             MusiEnvelope(read = !lastMessage, modifier = Modifier.padding(end = 2.dp))
+        }
+        if (message.role == MessageRole.USER && LocalChatSkin.current?.bubbleMe?.avatarFrame == "bearhood" && !message.parts.isEmptyUIMessage()) {
+            BearReadMark(read = !lastMessage, time = java.time.format.DateTimeFormatter.ofPattern("HH:mm").format(message.createdAt.toJavaLocalDateTime()), modifier = Modifier.padding(end = 4.dp))
         }
         val showActions = if (lastMessage) {
             !loading

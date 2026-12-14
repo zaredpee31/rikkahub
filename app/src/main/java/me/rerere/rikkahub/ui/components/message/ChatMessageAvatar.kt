@@ -1,5 +1,7 @@
 package me.rerere.rikkahub.ui.components.message
 
+import me.rerere.rikkahub.companion.BearAssistantHead
+import kotlinx.datetime.toJavaLocalDateTime
 import me.rerere.rikkahub.companion.BearHood
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -122,6 +124,23 @@ fun ChatMessageAssistantAvatar(
     val showIcon = settings.displaySetting.showModelIcon
     val useAssistantAvatar = assistant?.useAssistantAvatar == true
     // MUSI：不管设置里显不显示助手头像，都画一张叠着的拍立得，旁边是 name
+    val bearHeadB = skinB?.takeIf { it.avatarFrame == "bearhood" }
+    if (bearHeadB != null && assistant != null && message.role == MessageRole.ASSISTANT) {
+        val bearReasons = message.parts.filterIsInstance<UIMessagePart.Reasoning>()
+        val bearThinking = bearReasons.any { it.finishedAt == null }
+        val bearSecs = bearReasons.sumOf { ((it.finishedAt ?: Clock.System.now()) - it.createdAt).inWholeSeconds }.coerceAtLeast(1)
+        BearAssistantHead(
+            name = bearHeadB.name?.let { skinName(it, message) } ?: assistant.name,
+            avatar = assistant.avatar,
+            avatarSize = bearHeadB.avatarSize ?: 40f,
+            loading = loading,
+            time = java.time.format.DateTimeFormatter.ofPattern("HH:mm").format(message.createdAt.toJavaLocalDateTime()),
+            think = if (musiThink != null && bearReasons.isNotEmpty()) (if (bearThinking) "在想…" else "想了想 · ${bearSecs}s") else null,
+            onThink = { musiThink?.let { it.value = !it.value } },
+            modifier = modifier,
+        )
+        return
+    }
     val polaroidB = skinB?.takeIf { it.avatarFrame == "polaroid" }
     if (polaroidB != null && assistant != null && message.role == MessageRole.ASSISTANT) {
         Row(modifier = modifier.padding(start = 4.dp, top = 4.dp), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

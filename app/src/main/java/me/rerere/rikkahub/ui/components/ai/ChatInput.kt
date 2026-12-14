@@ -1,5 +1,9 @@
 package me.rerere.rikkahub.ui.components.ai
 
+import me.rerere.rikkahub.companion.bearInputPanel
+import me.rerere.rikkahub.companion.BearCookiePair
+import me.rerere.rikkahub.companion.BearTextChip
+import me.rerere.rikkahub.companion.BearMiniHead
 import me.rerere.rikkahub.companion.BearPlusButton
 import me.rerere.rikkahub.companion.BearSendButton
 import me.rerere.rikkahub.companion.MusiPlusButton
@@ -281,7 +285,8 @@ fun ChatInput(
                 .imePadding()
                 .navigationBarsPadding()
                 .padding(horizontal = 8.dp)
-                .padding(bottom = 8.dp),
+                .padding(bottom = 8.dp)
+                .then(if (bearIn) Modifier.bearInputPanel() else Modifier),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             if (holding) {
@@ -315,7 +320,7 @@ fun ChatInput(
                 }
             }
             val tailBtns: @Composable () -> Unit = {
-                if (onOpenStickers != null && !inside) {
+                if (onOpenStickers != null && !inside && !bearIn) {
                     val sticker = skinInput?.stickerIcon
                     if (sticker != null) {
                         SkinIconImage(sticker, skinInput?.stickerSize ?: iconSz, "表情包", modifier = Modifier.offset(y = (skinInput?.stickerY ?: 0f).dp), onClick = onOpenStickers)
@@ -355,7 +360,7 @@ fun ChatInput(
                     val chipBg = skinColor(skinInput?.chipColor) ?: Color.White.copy(alpha = 0.7f)
                     val chipTint = skinColor(skinInput?.iconTint) ?: ChatIconInk
                     Row(
-                        modifier = (if (onTop) Modifier.fillMaxWidth() else Modifier).padding(start = 4.dp),
+                        modifier = (if (onTop || bearIn) Modifier.fillMaxWidth() else Modifier).padding(start = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy((skinInput?.chipGap ?: 8f).dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -370,6 +375,13 @@ fun ChatInput(
                                 if (holdMode) "切回打字" else "按住说话",
                                 chipBg, chipTint,
                             ) { holdMode = !holdMode }
+                        }
+                        if (bearIn && onOpenStickers != null) {
+                            SkinChip("表情", ThinSmileIcon, "表情包", chipBg, chipTint, onOpenStickers)
+                        }
+                        if (bearIn) {
+                            Spacer(Modifier.weight(1f))
+                            BearCookiePair()
                         }
                         if (onTop) {
                             Spacer(Modifier.weight(1f))
@@ -897,12 +909,13 @@ private fun TextInputRow(
                 ) {
                     // NOIR 输入框左边：半透白圆底 + 灰色小人头像轮廓 + 一条竖分隔线，纯装饰不可点
                     if (LocalChatSkin.current?.input?.layout.let { it != "capsule" && it != "musi" && it != "bear" }) InputLeadingMark()
+                    if (LocalChatSkin.current?.input?.layout == "bear") BearMiniHead()
                     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                         if (state.textContent.text.isEmpty()) {
                             Text(
                                 text = LocalChatSkin.current?.input?.placeholder ?: "和阿辞说句话…",
-                                modifier = if (LocalChatSkin.current?.input?.layout == "musi") Modifier.fillMaxWidth() else Modifier,
-                                textAlign = if (LocalChatSkin.current?.input?.layout == "musi") TextAlign.Center else null,
+                                modifier = if (LocalChatSkin.current?.input?.layout.let { it == "musi" || it == "bear" }) Modifier.fillMaxWidth() else Modifier,
+                                textAlign = if (LocalChatSkin.current?.input?.layout.let { it == "musi" || it == "bear" }) TextAlign.Center else null,
                                 fontSize = 14.sp,
                                 letterSpacing = 0.3.sp,
                                 color = skinColor(LocalChatSkin.current?.input?.placeholderColor) ?: palaceColors().faint,
@@ -1176,6 +1189,10 @@ private fun SkinChip(
     onClick: () -> Unit,
 ) {
     val si = LocalChatSkin.current?.input
+    if (si?.layout == "bear") {
+        BearTextChip(icon ?: description, onClick)
+        return
+    }
     val chipShape = RoundedCornerShape((si?.chipRadius ?: 10f).dp)
     Box(
         modifier = Modifier

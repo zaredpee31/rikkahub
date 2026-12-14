@@ -1,5 +1,6 @@
 package me.rerere.rikkahub.ui.components.message
 
+import me.rerere.rikkahub.companion.BearOrMusiPanel
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
@@ -303,7 +304,7 @@ private fun ReasoningTitle(title: String) {
 @Composable
 fun MusiThinkingPanel(reasoning: UIMessagePart.Reasoning, assistant: Assistant?) {
     val (state, loading) = rememberReasoningState(reasoning)
-    MusiPlayerPanel(spinning = loading) {
+    BearOrMusiPanel(spinning = loading) {
         Box(modifier = Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
             ReasoningContent(
                 reasoning = reasoning,

@@ -1,5 +1,9 @@
 package me.rerere.rikkahub.ui.components.message
 
+import me.rerere.rikkahub.companion.BearTimeTag
+import me.rerere.rikkahub.companion.BearFloorCookie
+import me.rerere.rikkahub.companion.bearRound
+import me.rerere.rikkahub.companion.BearSub
 import me.rerere.rikkahub.companion.bearStacked
 import me.rerere.rikkahub.companion.BearChip
 import me.rerere.rikkahub.companion.musiStacked
@@ -120,7 +124,7 @@ fun ColumnScope.ChatMessageActionButtons(
     val musiF = skinFloor?.style == "musi"
     val bearF = skinFloor?.style == "bear"
     val floorBox: Modifier? = skinFloor?.let {
-        if (musiF) Modifier.musiStacked(pink = isUser) else if (bearF) Modifier.bearStacked(isUser) else Modifier.skinDashed(skinColor(it.color), skinColor(it.border), it.borderWidth, it.radius, it.dashed)
+        if (musiF) Modifier.musiStacked(pink = isUser) else if (bearF) Modifier else Modifier.skinDashed(skinColor(it.color), skinColor(it.border), it.borderWidth, it.radius, it.dashed)
     }
     if (isUser) {
         // 用户侧：NOIR .mes[is_user] .mes_buttons 小胶囊，右对齐在气泡下面，不显示楼层、时间、统计
@@ -146,6 +150,23 @@ fun ColumnScope.ChatMessageActionButtons(
                     tint = floorTint ?: ActionUserIconInk,
                 )
             }
+        }
+    } else if (bearF) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 2.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (settings.displaySetting.showDateTimeInMessage) {
+                BearTimeTag(java.time.format.DateTimeFormatter.ofPattern("M月d日 HH:mm").format(message.createdAt.toJavaLocalDateTime()))
+            }
+            if (floor != null) BearFloorCookie("$floor")
+            ChatMessageBranchLabel(node = node)
+            Spacer(Modifier.weight(1f))
+            ChatMessageBranchArrows(node = node, onUpdate = onUpdate, tint = BearSub)
+            ChatMessageActionButton(icon = HugeIcons.Copy01, contentDescription = stringResource(R.string.copy), onClick = onCopy, modifier = Modifier.bearRound(), tint = BearSub)
+            ChatMessageActionButton(icon = HugeIcons.Refresh03, contentDescription = stringResource(R.string.regenerate), onClick = onRegenerateClick, modifier = Modifier.bearRound(), tint = BearSub)
+            ChatMessageActionButton(icon = HugeIcons.MoreVertical, contentDescription = stringResource(R.string.more_options), onClick = onOpenActionSheet, modifier = Modifier.bearRound(), tint = BearSub)
         }
     } else {
         // 助手横条：48dp 高、圆角 20、liquidGlass（底 0.56、描边 1.00、阴影 0 1 3 黑 0.04，不传渐变）
