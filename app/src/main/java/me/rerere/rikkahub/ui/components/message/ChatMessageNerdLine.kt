@@ -1,5 +1,6 @@
 package me.rerere.rikkahub.ui.components.message
 
+import me.rerere.rikkahub.companion.LocalChatSkin
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -130,10 +131,11 @@ fun ChatMessageNerdLine(
         // 已缓存一直显示，只是比前面再淡一档；括号是旧文案带的，这里不要
         val cachedText = stringResource(R.string.chat_message_usage_cached_short, cached.formatNumber())
             .trim { it == '(' || it == ')' || it == '（' || it == '）' }
+        val bearNerd = LocalChatSkin.current?.floor?.style == "bear"
         val line = buildAnnotatedString {
             val parts = listOfNotNull(stepsText, tpsText, contextText)
-            withStyle(SpanStyle(color = NerdLineColor)) { append(parts.joinToString(" · ")) }
-            withStyle(SpanStyle(color = NerdLineCachedColor)) { append("  $cachedText") }
+            withStyle(SpanStyle(color = if (bearNerd) Color(0xFFA6866A) else NerdLineColor)) { append(parts.joinToString(" · ")) }
+            withStyle(SpanStyle(color = if (bearNerd) Color(0xFFC4A78E) else NerdLineCachedColor)) { append("  $cachedText") }
         }
         Text(
             text = line,
