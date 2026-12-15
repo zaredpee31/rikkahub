@@ -863,6 +863,19 @@ fun BearHeadButton(icon: ImageVector, description: String, onClick: () -> Unit) 
     }
 }
 
+/** 用量提示沿楼层签轻轻排开，点击内容仍由用量行展示详情。 */
+@Composable
+fun BearStatsRow(content: @Composable () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier.padding(start = 10.dp, top = 0.dp, bottom = 1.dp),
+    ) {
+        AsyncImage(model = BEAR_IMG + "milk.png", contentDescription = "回复用量详情", modifier = Modifier.size(width = 12.dp, height = 15.dp))
+        content()
+    }
+}
+
 /** 独立语音胶囊，不叠加文字气泡的内边距。 */
 @Composable
 fun BearVoiceBar(seconds: Int, mine: Boolean, playing: Boolean, modifier: Modifier = Modifier) {
