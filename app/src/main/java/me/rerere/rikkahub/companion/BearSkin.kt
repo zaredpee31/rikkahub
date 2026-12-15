@@ -469,7 +469,7 @@ fun BearRoundLetter(label: String, size: Float, onClick: (() -> Unit)? = null) {
 @Composable
 fun BearCookieButton(label: String, size: Float, onClick: (() -> Unit)? = null) = BearRoundLetter(label, size, onClick)
 
-/** 顶栏：上面一截奶茶条纹 + 一排小熊头和格纹蝴蝶结；下面奶白熊耳胶囊：≡ / 兜帽头像 + 名字 / B E A R 小圆钮 */
+/** 顶栏：奶茶条纹饰带 + 一排小熊头/蝴蝶结；正中间两根绳吊一块熊耳牌子（兜帽头像 + 名字 + 小字），左右各一颗小圆钮 */
 @Composable
 fun BearTopBar(
     top: SkinTopBar,
@@ -483,66 +483,94 @@ fun BearTopBar(
 ) {
     val ink = skinColor(top.text) ?: BearInk
     val sub = skinColor(top.subText) ?: BearSub
-    val capsule = skinColor(top.capsuleColor) ?: BearMilk
+    val board = skinColor(top.capsuleColor) ?: BearMilk
     val stripes = top.fill ?: SkinFill(stripes = listOf("#E9D3B4", "#F6EBDA"), stripeWidth = 6f)
-    Column(modifier = Modifier.fillMaxWidth().background(BearCream.copy(alpha = 0.96f)).padding(bottom = 8.dp)) {
-        Box(Modifier.fillMaxWidth().skinFill(stripes).windowInsetsPadding(WindowInsets.statusBars).height(14.dp))
-        Canvas(Modifier.fillMaxWidth().height(16.dp)) {
-            drawLine(BearLine, Offset(0f, 0f), Offset(this.size.width, 0f), 1.dp.toPx())
-            val n = 9
-            for (k in 0 until n) {
-                val x = this.size.width * (k + 0.5f) / n
-                if (k % 2 == 0) bearHead(Offset(x, 8.dp.toPx()), 5.dp.toPx())
-                else checkBow(Offset(x, 4.dp.toPx()), 13.dp.toPx())
-            }
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = top.padX.dp)
-                .padding(top = 8.dp)
-                .height(top.capsuleHeight.coerceAtLeast(44f).dp)
-                .drawBehind {
-                    val h = this.size.height
-                    val er = 9.dp.toPx()
-                    bearEar(Offset(h * 0.55f, 3.dp.toPx()), er, BearCaramel, BearCream)
-                    bearEar(Offset(this.size.width - h * 0.55f, 3.dp.toPx()), er, BearCaramel, BearCream)
-                    drawRoundRect(BearOatDeep, Offset(0f, 2.5.dp.toPx()), this.size, CornerRadius(h / 2))
-                    drawRoundRect(capsule, cornerRadius = CornerRadius(h / 2))
-                    drawRoundRect(BearLine, cornerRadius = CornerRadius(h / 2), style = Stroke(1.dp.toPx()))
-                    val i = 3.dp.toPx()
-                    drawRoundRect(BearOat, Offset(i, i), Size(this.size.width - 2 * i, h - 2 * i), CornerRadius(h / 2 - i), style = Stroke(0.9.dp.toPx()))
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Box(Modifier.fillMaxWidth().skinFill(stripes).windowInsetsPadding(WindowInsets.statusBars).height(10.dp))
+        Box(modifier = Modifier.fillMaxWidth().padding(horizontal = top.padX.dp)) {
+            // 饰带下沿一排小熊头和蝴蝶结，中间留给绳子
+            Canvas(Modifier.fillMaxWidth().height(14.dp)) {
+                drawLine(BearLine, Offset(0f, 0f), Offset(this.size.width, 0f), 1.dp.toPx())
+                val n = 8
+                for (k in 0 until n) {
+                    val x = this.size.width * (k + 0.5f) / n
+                    if (k == 3 || k == 4) continue
+                    if (k % 2 == 0) bearHead(Offset(x, 7.dp.toPx()), 4.5.dp.toPx()) else checkBow(Offset(x, 4.dp.toPx()), 12.dp.toPx())
                 }
-                .padding(horizontal = 12.dp),
-        ) {
-            Row(modifier = Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (onMenu != null) {
-                    Canvas(Modifier.size(26.dp).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onMenu)) {
-                        val w = this.size.width
-                        for (k in 0..2) {
-                            val y = this.size.height * (0.32f + k * 0.18f)
-                            drawLine(ink, Offset(w * 0.18f, y), Offset(w * 0.82f, y), 2.dp.toPx(), cap = StrokeCap.Round)
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (onMenu != null) BearRoundIcon(top.iconSize, onMenu) {
+                    val w = this.size.width
+                    for (k in 0..2) {
+                        val y = this.size.height * (0.34f + k * 0.16f)
+                        drawLine(BearSub, Offset(w * 0.3f, y), Offset(w * 0.7f, y), 1.6.dp.toPx(), cap = StrokeCap.Round)
+                    }
+                } else Spacer(Modifier.size(top.iconSize.dp))
+                Spacer(Modifier.weight(1f))
+                BearRoundIcon(top.iconSize, onNewChat) {
+                    val c = Offset(this.size.width / 2, this.size.height / 2)
+                    val l = this.size.width * 0.2f
+                    drawLine(BearSub, Offset(c.x - l, c.y), Offset(c.x + l, c.y), 1.6.dp.toPx(), cap = StrokeCap.Round)
+                    drawLine(BearSub, Offset(c.x, c.y - l), Offset(c.x, c.y + l), 1.6.dp.toPx(), cap = StrokeCap.Round)
+                }
+            }
+            // 吊牌
+            Column(modifier = Modifier.align(Alignment.TopCenter), horizontalAlignment = Alignment.CenterHorizontally) {
+                Canvas(Modifier.size(width = 120.dp, height = 18.dp)) {
+                    val w = this.size.width
+                    val h = this.size.height
+                    drawLine(BearLine, Offset(w * 0.5f, 0f), Offset(w * 0.22f, h), 1.dp.toPx())
+                    drawLine(BearLine, Offset(w * 0.5f, 0f), Offset(w * 0.78f, h), 1.dp.toPx())
+                    checkBow(Offset(w * 0.5f, 3.dp.toPx()), 18.dp.toPx())
+                }
+                Box(
+                    modifier = Modifier
+                        .padding(top = 6.dp)
+                        .drawBehind {
+                            val r = 18.dp.toPx()
+                            val cr = CornerRadius(r)
+                            val er = 9.dp.toPx()
+                            bearEar(Offset(this.size.width * 0.16f, 2.dp.toPx()), er, BearCaramel, BearCream)
+                            bearEar(Offset(this.size.width * 0.84f, 2.dp.toPx()), er, BearCaramel, BearCream)
+                            drawRoundRect(BearOatDeep, Offset(0f, 2.5.dp.toPx()), this.size, cr)
+                            drawRoundRect(board, cornerRadius = cr)
+                            drawRoundRect(BearLine, cornerRadius = cr, style = Stroke(1.dp.toPx()))
+                            val i = 3.dp.toPx()
+                            drawRoundRect(BearOat, Offset(i, i), Size(this.size.width - 2 * i, this.size.height - 2 * i), CornerRadius(r - i), style = Stroke(0.9.dp.toPx()))
+                            drawCircle(BearLine, 1.6.dp.toPx(), Offset(this.size.width * 0.22f, 5.dp.toPx()))
+                            drawCircle(BearLine, 1.6.dp.toPx(), Offset(this.size.width * 0.78f, 5.dp.toPx()))
+                        }
+                        .padding(start = 8.dp, end = 16.dp, top = 7.dp, bottom = 7.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        BearHood(assistantName, assistantAvatar, top.leftAvatarSize, mine = false, onClick = onClickAvatar)
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(assistantName, fontSize = 15.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 110.dp))
+                            Text(
+                                top.handle?.let { "$it · $mcpText" } ?: mcpText,
+                                fontSize = 9.sp, lineHeight = 11.sp, color = sub, maxLines = 1,
+                                modifier = Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onMcp),
+                            )
                         }
                     }
                 }
-                BearHood(assistantName, assistantAvatar, top.leftAvatarSize, mine = false, onClick = onClickAvatar)
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(assistantName, fontSize = 14.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        top.handle?.let { "$it · $mcpText" } ?: mcpText,
-                        fontSize = 9.sp, lineHeight = 11.sp, color = sub, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onMcp),
-                    )
-                }
-                val letters = (top.buttons ?: "BEAR").padEnd(4).take(4).map { it.toString() }
-                val bs = top.iconSize
-                BearRoundLetter(letters[0], bs, onMcp)
-                BearRoundLetter(letters[1], bs, onNewChat)
-                BearRoundLetter(letters[2], bs)
-                BearRoundLetter(letters[3], bs, onClickAvatar)
             }
         }
+        Spacer(Modifier.height(10.dp))
     }
+}
+
+@Composable
+fun BearRoundIcon(size: Float, onClick: () -> Unit, draw: DrawScope.() -> Unit) {
+    Canvas(
+        Modifier
+            .size(size.dp)
+            .bearRound()
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick),
+    ) { draw() }
 }
 
 /** 等回复：小熊头 + 三块轮流跳的小熊饼干 + 「在烤饼干…」 */
@@ -576,10 +604,10 @@ fun BearTyping(text: String) {
 @Composable
 fun BearPlusButton(name: String, avatar: Avatar, onClick: () -> Unit) {
     Box(
-        modifier = Modifier.size(42.dp).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick),
+        modifier = Modifier.size(36.dp).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        BearHood(name, avatar, 40f, mine = true, onClick = onClick)
+        BearHood(name, avatar, 36f, mine = true, onClick = onClick)
     }
 }
 
@@ -589,7 +617,7 @@ fun BearPlusButton(name: String, avatar: Avatar, onClick: () -> Unit) {
 fun BearSendButton(stop: Boolean, dim: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
     Canvas(
         Modifier
-            .size(40.dp)
+            .size(32.dp)
             .alpha(if (dim) 0.7f else 1f)
             .combinedClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onLongClick = onLongClick, onClick = onClick),
     ) {
@@ -604,11 +632,11 @@ fun BearSendButton(stop: Boolean, dim: Boolean, onClick: () -> Unit, onLongClick
 
 /** 输入区整块底板：格纹奶油底 + 上沿两只大熊耳 + 双层边 */
 fun Modifier.bearInputPanel(): Modifier = this
-    .padding(top = 12.dp)
+    .padding(top = 8.dp)
     .drawBehind {
         val r = 22.dp.toPx()
         val cr = CornerRadius(r)
-        val er = 13.dp.toPx()
+        val er = 9.dp.toPx()
         bearEar(Offset(size.width * 0.2f, 2.dp.toPx()), er, BearCaramel, BearOat)
         bearEar(Offset(size.width * 0.8f, 2.dp.toPx()), er, BearCaramel, BearOat)
         drawRoundRect(BearCream, cornerRadius = cr)
@@ -625,7 +653,7 @@ fun Modifier.bearInputPanel(): Modifier = this
         val i = 3.dp.toPx()
         drawRoundRect(BearMilk, Offset(i, i), Size(size.width - 2 * i, size.height - 2 * i), CornerRadius(r - i), style = Stroke(0.9.dp.toPx()))
     }
-    .padding(horizontal = 10.dp, vertical = 10.dp)
+    .padding(horizontal = 8.dp, vertical = 6.dp)
 
 /** 输入区上排的字小块：药盒 / 语音 / 表情 */
 @Composable

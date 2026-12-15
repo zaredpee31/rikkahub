@@ -1,6 +1,7 @@
 package me.rerere.rikkahub.ui.components.ai
 
 import me.rerere.rikkahub.companion.bearInputPanel
+import me.rerere.rikkahub.companion.BearSub
 import me.rerere.rikkahub.companion.BearCookiePair
 import me.rerere.rikkahub.companion.BearTextChip
 import me.rerere.rikkahub.companion.BearMiniHead
@@ -356,7 +357,7 @@ fun ChatInput(
             if (capsule) {
                 // 药盒、麦克风放到胶囊上面一排小方块
                 val showMic = onSendSpecial != null && !voiceState.isActive && asrState.isAvailable
-                if (!inside && (onTop || (skinInput?.showChips != false && (onOpenPills != null || showMic)))) {
+                if (!inside && !bearIn && (onTop || (skinInput?.showChips != false && (onOpenPills != null || showMic)))) {
                     val chipBg = skinColor(skinInput?.chipColor) ?: Color.White.copy(alpha = 0.7f)
                     val chipTint = skinColor(skinInput?.iconTint) ?: ChatIconInk
                     Row(
@@ -527,6 +528,14 @@ fun ChatInput(
                             onSendMessage = { sendMessage() },
                         )
                     }
+                    }
+                    if (bearIn) {
+                        val showMicB = onSendSpecial != null && !voiceState.isActive && asrState.isAvailable
+                        Row(horizontalArrangement = Arrangement.spacedBy(0.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (onOpenStickers != null) ThinIconButton(icon = ThinSmileIcon, contentDescription = "表情包", tint = BearSub, onClick = onOpenStickers)
+                            if (showMicB) ThinIconButton(icon = if (holdMode) ThinKeyboardIcon else ThinMicIcon, contentDescription = if (holdMode) "切回打字" else "按住说话", tint = BearSub) { holdMode = !holdMode }
+                            if (onOpenPills != null) ThinIconButton(icon = ThinPillIcon, contentDescription = "药盒", tint = BearSub, onClick = onOpenPills)
+                        }
                     }
                     if (inside) {
                         val showMicIn = onSendSpecial != null && !voiceState.isActive && asrState.isAvailable
@@ -909,7 +918,7 @@ private fun TextInputRow(
                 ) {
                     // NOIR 输入框左边：半透白圆底 + 灰色小人头像轮廓 + 一条竖分隔线，纯装饰不可点
                     if (LocalChatSkin.current?.input?.layout.let { it != "capsule" && it != "musi" && it != "bear" }) InputLeadingMark()
-                    if (LocalChatSkin.current?.input?.layout == "bear") BearMiniHead()
+                    
                     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                         if (state.textContent.text.isEmpty()) {
                             Text(
