@@ -3,6 +3,13 @@ package me.rerere.rikkahub.ui.components.ai
 import me.rerere.rikkahub.companion.bearInputPanel
 import me.rerere.rikkahub.companion.bearShelf
 import me.rerere.rikkahub.companion.BearSub
+import me.rerere.rikkahub.companion.BearCream
+import me.rerere.rikkahub.companion.BearMilk
+import me.rerere.rikkahub.companion.BearLine
+import me.rerere.rikkahub.companion.BearInk
+import me.rerere.rikkahub.companion.BearPill
+import me.rerere.rikkahub.companion.bearPaw
+import me.rerere.rikkahub.companion.checkBow
 import me.rerere.rikkahub.companion.BearCookiePair
 import me.rerere.rikkahub.companion.BearHeadButton
 import me.rerere.rikkahub.companion.BearMiniHead
@@ -923,18 +930,20 @@ private fun TextInputRow(
                         innerTextField()
                     }
                     if (isFocused) {
+                        val bearExpand = LocalChatSkin.current?.input?.layout == "bear"
                         // 全屏编辑：功能不变，换成和声波同粗细的细线小图标
                         Box(
                             modifier = Modifier
                                 .size(28.dp)
                                 .clip(CircleShape)
+                                .then(if (bearExpand) Modifier.background(BearCream).border(.8.dp, BearLine, CircleShape) else Modifier)
                                 .clickable { isFullScreen = !isFullScreen },
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
                                 imageVector = ThinExpandIcon,
-                                contentDescription = null,
-                                tint = Color(0xFFA0A0A0),
+                                contentDescription = if (bearExpand) "放大输入框" else null,
+                                tint = if (bearExpand) BearSub else Color(0xFFA0A0A0),
                                 modifier = Modifier.size(16.dp),
                             )
                         }
@@ -945,14 +954,16 @@ private fun TextInputRow(
         if (isFullScreen) {
             FullScreenEditor(
                 textState = state.textContent,
-                placeholder = stringResource(R.string.chat_input_placeholder),
+                placeholder = if (LocalChatSkin.current?.input?.layout == "bear") {
+                    LocalChatSkin.current?.input?.placeholder ?: "和阿辞说句话…"
+                } else stringResource(R.string.chat_input_placeholder),
             ) {
                 isFullScreen = false
             }
         }
         val reasoningState = state.editingReasoning
         if (isEditingReasoning && reasoningState != null) {
-            FullScreenEditor(textState = reasoningState, placeholder = stringResource(R.string.chat_input_reasoning_placeholder)) {
+            FullScreenEditor(textState = reasoningState, reasoning = true, placeholder = stringResource(R.string.chat_input_reasoning_placeholder)) {
                 isEditingReasoning = false
             }
         }
@@ -1045,8 +1056,10 @@ private fun ChatInputState.applyCompletion(
 private fun FullScreenEditor(
     textState: TextFieldState,
     placeholder: String,
+    reasoning: Boolean = false,
     onDone: () -> Unit
 ) {
+    val bear = LocalChatSkin.current?.input?.layout == "bear"
     BasicAlertDialog(
         onDismissRequest = {
             onDone()
@@ -1066,7 +1079,9 @@ private fun FullScreenEditor(
                 modifier = Modifier
                     .widthIn(max = 800.dp)
                     .fillMaxHeight(0.9f),
-                shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
+                shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
+                color = if (bear) BearMilk else MaterialTheme.colorScheme.surface,
+                border = if (bear) BorderStroke(1.dp, BearLine) else null,
             ) {
                 Column(
                     modifier = Modifier
@@ -1075,7 +1090,21 @@ private fun FullScreenEditor(
                     horizontalAlignment = Alignment.End,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Row {
+                    if (bear) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().bearInputPanel().heightIn(min = 36.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                androidx.compose.foundation.Canvas(Modifier.size(18.dp)) { checkBow(center, size.width) }
+                                Text(if (reasoning) "编辑思考" else "写给阿辞", fontSize = 15.sp, color = BearInk)
+                            }
+                            BearPill(stringResource(R.string.chat_page_save), onDone) {
+                                bearPaw(center, size.minDimension * .44f, BearSub)
+                            }
+                        }
+                    } else Row {
                         PalaceTextButton(
                             text = stringResource(R.string.chat_page_save),
                             onClick = {
@@ -1095,7 +1124,13 @@ private fun FullScreenEditor(
                         keyboardOptions = KeyboardOptions(
                             capitalization = KeyboardCapitalization.Sentences,
                         ),
-                        colors = TextFieldDefaults.colors().copy(
+                        colors = if (bear) TextFieldDefaults.colors(
+                            focusedTextColor = BearInk, unfocusedTextColor = BearInk,
+                            focusedPlaceholderColor = BearSub, unfocusedPlaceholderColor = BearSub,
+                            cursorColor = BearInk,
+                            focusedContainerColor = BearMilk, unfocusedContainerColor = BearMilk,
+                            focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+                        ) else TextFieldDefaults.colors().copy(
                             unfocusedIndicatorColor = Color.Transparent,
                             focusedIndicatorColor = Color.Transparent,
                             focusedContainerColor = Color.Transparent,
