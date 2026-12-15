@@ -375,7 +375,7 @@ fun BearPill(text: String, onClick: (() -> Unit)? = null, icon: (DrawScope.() ->
     }
 }
 
-/** 助手那一行：焦糖熊兜帽头像 + 名字/时间 + 想了想小胶囊（点了开关思考） */
+/** 头像和名字保持一行，思考便签独占下方，空状态不占高度。 */
 @Composable
 fun BearAssistantHead(
     name: String,
@@ -384,25 +384,70 @@ fun BearAssistantHead(
     loading: Boolean,
     time: String,
     think: String?,
+    expanded: Boolean,
     onThink: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = modifier.padding(start = 2.dp, top = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    Column(modifier = modifier.padding(start = 2.dp, top = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BearHood(name, avatar, avatarSize, mine = false, loading = loading)
+            Column {
+                Text(name, fontSize = 13.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, color = BearInk, maxLines = 1)
+                Text(time, fontSize = 9.sp, lineHeight = 11.sp, color = BearSub, maxLines = 1)
+            }
+        }
+        if (think != null) BearThinkingNote(think, expanded, onThink)
+    }
+}
+
+@Composable
+private fun BearThinkingNote(label: String, expanded: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .widthIn(min = 94.dp)
+            .heightIn(min = 42.dp)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() }, indication = null,
+                onClickLabel = if (expanded) "收起思考" else "展开思考", onClick = onClick,
+            )
+            .drawBehind {
+                val u = 1.dp.toPx()
+                val w = size.width
+                val y = size.height - 10f*u
+                val cr = CornerRadius(3f*u)
+                val edge = Color(0xFFC7A58B)
+                val stroke = Stroke(.7f*u)
+                val paper = Size(w-3f*u,y-6f*u)
+                drawRoundRect(BearOatDeep,Offset(u,12f*u),paper,cr)
+                drawRoundRect(BearCream,Offset(u,10f*u),paper,cr)
+                drawRoundRect(edge,Offset(u,10f*u),paper,cr,style=stroke)
+                drawLine(BearOat,Offset(21f*u,13f*u),Offset(w-5f*u,13f*u),.5f*u,
+                    pathEffect=PathEffect.dashPathEffect(floatArrayOf(2f*u,2f*u)))
+                val roll = Size(w-2f*u,5f*u)
+                drawRoundRect(Color(0xFFF2DFC2),Offset(u,y),roll,cr)
+                drawRoundRect(edge,Offset(u,y),roll,cr,style=stroke)
+                drawCircle(BearCream,2.5f*u,Offset(3.5f*u,y+2.5f*u))
+                drawCircle(edge,2.5f*u,Offset(3.5f*u,y+2.5f*u),style=stroke)
+                drawCircle(edge,.85f*u,Offset(3.5f*u,y+2.5f*u))
+                // 奶油小熊夹住便签左上角
+                for (x in listOf(5f,16f)) bearEar(Offset(x*u,8f*u),2.9f*u,BearOatDeep,BearCream)
+                val head = Size(16f*u,10.5f*u)
+                drawRoundRect(BearOatDeep,Offset(2.5f*u,7f*u),head,cr)
+                drawRoundRect(BearLine,Offset(2.5f*u,7f*u),head,cr,style=stroke)
+                for (x in listOf(7f,14f)) drawCircle(BearInk,.8f*u,Offset(x*u,12f*u))
+                drawOval(BearMilk,Offset(8.3f*u,12.8f*u),Size(4.4f*u,3.6f*u))
+                drawCircle(BearInk,.72f*u,Offset(10.5f*u,14f*u))
+                val knot = Offset(w-10f*u,y+2.5f*u)
+                for (sign in listOf(-1f,1f)) drawLine(BearCheck,knot,knot+Offset(sign*6f*u,5.4f*u),1.6f*u)
+                checkBow(knot,16f*u)
+                val tip = Offset(w-14f*u,(10f*u+y)/2f)
+                val dy = if (expanded) -1.45f*u else 1.45f*u
+                for (sign in listOf(-1f,1f)) drawLine(BearSub,tip+Offset(sign*3f*u,-dy),tip+Offset(0f,dy),1f*u,cap=StrokeCap.Round)
+            }
+            .padding(start = 23.dp, end = 25.dp, top = 15.dp, bottom = 12.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        BearHood(name, avatar, avatarSize, mine = false, loading = loading)
-        Column {
-            Text(name, fontSize = 13.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, color = BearInk, maxLines = 1)
-            Text(time, fontSize = 9.sp, lineHeight = 11.sp, color = BearSub, maxLines = 1)
-        }
-        if (think != null) BearPill(think, onThink) {
-            val r = CornerRadius(3.dp.toPx())
-            drawRoundRect(BearOatDeep,cornerRadius=r)
-            drawRoundRect(BearLine,cornerRadius=r,style=Stroke(.7.dp.toPx()))
-            for (i in -1..1) drawCircle(BearSub,this.size.minDimension*.067f,center+Offset(i*this.size.width*.23f,0f))
-        }
+        Text(label, fontSize = 10.sp, lineHeight = 14.sp, color = BearInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

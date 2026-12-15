@@ -136,6 +136,7 @@ fun ChatMessageAssistantAvatar(
             loading = loading,
             time = java.time.format.DateTimeFormatter.ofPattern("HH:mm").format(message.createdAt.toJavaLocalDateTime()),
             think = if (musiThink != null && bearReasons.isNotEmpty()) (if (bearThinking) "在想…" else "想了想 · ${bearSecs}s") else null,
+            expanded = musiThink?.value == true,
             onThink = { musiThink?.let { it.value = !it.value } },
             modifier = modifier,
         )
