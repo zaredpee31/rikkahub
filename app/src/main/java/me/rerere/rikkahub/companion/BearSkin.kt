@@ -243,11 +243,12 @@ fun BearHood(name: String, avatar: Avatar, size: Float, mine: Boolean, loading: 
 /** 气泡：她那边上沿两只熊耳；我这边白底淡波点，左上趴一诺小熊头，右下一块小熊夹板 */
 @Composable
 fun Modifier.bearBubble(mine: Boolean, fill: Color, radius: Dp): Modifier {
-    val head = rememberAsyncImagePainter(BEAR_IMG + "head.png")
-    val clipBoard = rememberAsyncImagePainter(BEAR_IMG + "clip.png")
     return this
-        .padding(top = if (mine) 9.dp else 17.dp)
+        .padding(top = if (mine) 9.dp else 14.dp)
         .drawWithContent {
+            val sh = 3.dp.toPx()
+            val bh = size.height - sh
+            val bs = Size(size.width, bh)
             val r = radius.toPx()
             val cr = CornerRadius(r)
             if (mine) {
@@ -255,37 +256,38 @@ fun Modifier.bearBubble(mine: Boolean, fill: Color, radius: Dp): Modifier {
                 bearEar(Offset(r + er * 0.3f, 1.dp.toPx()), er, BearCaramel, BearCream)
                 bearEar(Offset(size.width - r - er * 0.3f, 1.dp.toPx()), er, BearCaramel, BearCream)
             }
-            drawRoundRect(BearOatDeep, Offset(0f, 2.5.dp.toPx()), size, cr)
-            drawRoundRect(fill, cornerRadius = cr)
+            // 厚度：整块底板往下垫一层深燕麦，画在为它留出的 sh 空间里
+            drawRoundRect(BearOatDeep, Offset(0f, sh), bs, cr)
+            drawRoundRect(fill, Offset.Zero, bs, cr)
             if (!mine) {
-                val body = Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, cr)) }
+                val body = Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, bh, cr)) }
                 clipPath(body) {
                     val g = 12.dp.toPx()
                     val dot = BearOat.copy(alpha = 0.6f)
                     var y = g / 2
                     var row = 0
-                    while (y < size.height) {
+                    while (y < bh) {
                         var x = if (row % 2 == 0) g / 2 else g
                         while (x < size.width) { drawCircle(dot, 1.3.dp.toPx(), Offset(x, y)); x += g }
                         y += g; row++
                     }
                 }
             }
-            drawRoundRect(BearLine, cornerRadius = cr, style = Stroke(1.dp.toPx()))
+            drawRoundRect(BearLine, Offset.Zero, bs, cr, style = Stroke(1.dp.toPx()))
             val i = 3.dp.toPx()
             drawRoundRect(
-                if (mine) BearCream else BearOat, Offset(i, i), Size(size.width - 2 * i, size.height - 2 * i),
+                if (mine) BearCream else BearOat, Offset(i, i), Size(size.width - 2 * i, bh - 2 * i),
                 CornerRadius((r - i).coerceAtLeast(2f)), style = Stroke(0.9.dp.toPx()),
             )
             drawContent()
             if (!mine) {
-                val hw = 28.dp.toPx(); val hh = hw * 146f / 138f
-                translate(10.dp.toPx(), -hh * 0.62f) { with(head) { draw(Size(hw, hh)) } }
-                val cw = 30.dp.toPx(); val ch = cw * 374f / 257f
-                translate(size.width - cw * 0.72f, size.height - ch * 0.62f) { with(clipBoard) { draw(Size(cw, ch)) } }
-                bearHeart(Offset(size.width - 30.dp.toPx(), 0f), 3.5.dp.toPx(), BearCaramel)
+                // 右上角：一颗小爱心 + 两枚爪印
+                bearHeart(Offset(size.width - 16.dp.toPx(), 1.dp.toPx()), 4.5.dp.toPx(), BearCaramel)
+                bearPaw(Offset(size.width - 34.dp.toPx(), (-7).dp.toPx()), 4.dp.toPx(), BearOatDeep.copy(alpha = 0.55f))
+                bearPaw(Offset(size.width - 49.dp.toPx(), (-2).dp.toPx()), 3.2.dp.toPx(), BearOatDeep.copy(alpha = 0.4f))
             }
         }
+        .padding(bottom = 3.dp)
 }
 
 /** 旧的楼层底板，留着不用 */
@@ -764,12 +766,14 @@ fun BearHeadButton(icon: ImageVector, description: String, onClick: () -> Unit) 
 /** 助手楼层：一整张奶白小卡，底下垫一层燕麦 */
 fun Modifier.bearFloorCard(): Modifier = this
     .drawBehind {
+        val sh = 2.5.dp.toPx()
+        val bs = Size(size.width, size.height - sh)
         val cr = CornerRadius(14.dp.toPx())
-        drawRoundRect(BearOat, Offset(0f, 2.5.dp.toPx()), size, cr)
-        drawRoundRect(BearMilk.copy(alpha = 0.95f), cornerRadius = cr)
-        drawRoundRect(BearLine, cornerRadius = cr, style = Stroke(0.9.dp.toPx()))
+        drawRoundRect(BearOat, Offset(0f, sh), bs, cr)
+        drawRoundRect(BearMilk.copy(alpha = 0.95f), Offset.Zero, bs, cr)
+        drawRoundRect(BearLine, Offset.Zero, bs, cr, style = Stroke(0.9.dp.toPx()))
     }
-    .padding(start = 8.dp, end = 6.dp, top = 6.dp, bottom = 6.dp)
+    .padding(start = 8.dp, end = 6.dp, top = 6.dp, bottom = 8.5.dp)
 
 /** 卡片第二行：虚线隔开，牛奶盒小熊 + 用量 */
 @Composable
