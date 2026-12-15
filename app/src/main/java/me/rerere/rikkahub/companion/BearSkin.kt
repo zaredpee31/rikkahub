@@ -695,30 +695,61 @@ fun BearRoundIcon(size: Float, onClick: () -> Unit, draw: DrawScope.() -> Unit) 
     ) { draw() }
 }
 
-/** 等回复：小熊头 + 三块轮流跳的小熊饼干 + 「在烤饼干…」 */
+/** 等回复：透明贴纸，饼干轮流跳，热气交错上浮。 */
 @Composable
 fun BearTyping(text: String) {
-    val t = rememberInfiniteTransition(label = "bearTyping")
-    val ph = t.animateFloat(0f, 1f, infiniteRepeatable(tween(1500, easing = LinearEasing)), label = "bearTyping")
-    val shape = RoundedCornerShape(16.dp)
+    val transition = rememberInfiniteTransition(label = "bearTyping")
+    val phase = transition.animateFloat(
+        0f, 1f, infiniteRepeatable(tween(1440, easing = LinearEasing)), label = "baking",
+    )
     Row(
-        modifier = Modifier
-            .background(BearMilk.copy(alpha = 0.95f), shape)
-            .border(0.9.dp, BearLine, shape)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        AsyncImage(model = BEAR_IMG + "wave.png", contentDescription = null, modifier = Modifier.size(width = 22.dp, height = 36.dp))
-        repeat(3) { i ->
-            Canvas(
-                Modifier.size(20.dp).graphicsLayer {
-                    val k = ((ph.value * 3f - i) % 3f + 3f) % 3f
-                    translationY = if (k < 1f) -sin(k * PI).toFloat() * 5.dp.toPx() else 0f
-                },
-            ) { bearCookie(Offset.Zero, this.size.minDimension) }
+        AsyncImage(
+            model = BEAR_IMG + "wave.png",
+            contentDescription = null,
+            modifier = Modifier.size(31.dp, 49.dp).drawBehind {
+                drawOval(Color(0x238F5937), Offset(5.dp.toPx(), size.height - 1.dp.toPx()), Size(21.dp.toPx(), 2.dp.toPx()))
+            },
+        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Canvas(Modifier.size(80.dp, 45.dp)) {
+                val u = size.width / 80f
+                val t = phase.value
+                repeat(3) { i ->
+                    val x = (12f + 28f * i) * u
+                    val k = (t * 3f + 3f - i) % 3f
+                    val lift = if (k < 1f) sin(k * PI).toFloat() else 0f
+                    val r = (8.5f - 3f * lift) * u
+                    drawOval(
+                        Color(0xFF8F5937).copy(alpha = 0.21f - 0.11f * lift),
+                        Offset(x - r, 42f * u), Size(2f * r, 2.2f * u),
+                    )
+                    bearCookie(Offset(x - 10.5f * u, (19f - 5.5f * lift) * u), 21f * u)
+                }
+                repeat(2) { i ->
+                    val p = (t + i * 0.32f) % 1f
+                    val x = (33f + 14f * i) * u
+                    val y = (12f - 9f * p) * u
+                    val steam = Path().apply {
+                        moveTo(x, y)
+                        cubicTo(x + 4f * u, y - 3f * u, x - 4f * u, y - 6f * u, x, y - 9f * u)
+                    }
+                    drawPath(
+                        steam, Color(0xFFB88863).copy(alpha = 0.6f * sin(p * PI).toFloat()),
+                        style = Stroke(width = u, cap = StrokeCap.Round),
+                    )
+                }
+            }
+            Text(
+                text, fontSize = 10.5.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold,
+                color = Color(0xFF90664B), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = androidx.compose.material3.LocalTextStyle.current.copy(
+                    shadow = androidx.compose.ui.graphics.Shadow(Color(0xFFFFFBED), Offset.Zero, 5f),
+                ),
+            )
         }
-        Text(text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = BearSub)
     }
 }
 
