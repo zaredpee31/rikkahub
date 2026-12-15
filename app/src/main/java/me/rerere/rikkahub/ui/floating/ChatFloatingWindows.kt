@@ -190,7 +190,11 @@ class ChatFloatingWindows(
     private fun WindowContent(content: @Composable (FloatingChatUiState) -> Unit) {
         val state by uiState.collectAsStateWithLifecycle(minActiveState = Lifecycle.State.RESUMED)
         RikkahubTheme {
-            CompositionLocalProvider(LocalUriHandler provides uriHandler) {
+            val skin = me.rerere.rikkahub.companion.rememberChatSkin()
+            CompositionLocalProvider(
+                LocalUriHandler provides uriHandler,
+                me.rerere.rikkahub.companion.LocalChatSkin provides skin,
+            ) {
                 state?.let { content(it) }
             }
         }

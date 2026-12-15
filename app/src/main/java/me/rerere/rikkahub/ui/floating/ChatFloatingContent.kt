@@ -1,5 +1,16 @@
 package me.rerere.rikkahub.ui.floating
 
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.draw.drawBehind
+import me.rerere.rikkahub.companion.LocalChatSkin
+import me.rerere.rikkahub.companion.BearCream
+import me.rerere.rikkahub.companion.BearMilk
+import me.rerere.rikkahub.companion.BearInk
+import me.rerere.rikkahub.companion.BearLine
+import me.rerere.rikkahub.companion.BearOat
+import me.rerere.rikkahub.companion.bearHead
+import me.rerere.rikkahub.companion.bearPaw
+import me.rerere.rikkahub.companion.skinColor
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.infiniteRepeatable
@@ -98,8 +109,56 @@ private val PanelShape = RoundedCornerShape(24.dp)
 private val BubbleShape = RoundedCornerShape(topStart = 4.dp, topEnd = 20.dp, bottomEnd = 20.dp, bottomStart = 20.dp)
 private val CardShape = RoundedCornerShape(20.dp)
 private val InputShape = RoundedCornerShape(22.dp)
-private val PanelMuted = Color(0xFF8E8E93)
-private val PanelIconInk = Color(0xFF636366)
+private data class FloatLook(
+    val bear: Boolean, val paper: Color, val panel: Color, val ink: Color,
+    val muted: Color, val edge: Color, val accent: Color,
+)
+
+@Composable
+private fun floatingLook(): FloatLook? {
+    val top = LocalChatSkin.current?.topBar ?: return null
+    return when (top.layout) {
+        "bear" -> FloatLook(true, BearMilk, BearCream, BearInk, Color(0xFF89684F), BearLine, Color(0xFFAF7955))
+        "musi" -> FloatLook(false, Color(0xFFFFFBFC), Color(0xFFF6E7ED),
+            skinColor(top.text) ?: Color(0xFF524650), Color(0xFF78616D), Color(0xFFD4A9BB), Color(0xFFA45F80))
+        else -> null
+    }
+}
+
+private val PanelMuted: Color
+    @Composable get() = floatingLook()?.muted ?: Color(0xFF8E8E93)
+private val PanelIconInk: Color
+    @Composable get() = floatingLook()?.ink ?: Color(0xFF636366)
+
+private fun Modifier.floatPaper(look: FloatLook, shape: Shape, fill: Color = look.paper): Modifier =
+    clip(shape).background(fill).border(0.9.dp, look.edge, shape)
+
+private fun Modifier.floatPanel(look: FloatLook): Modifier = floatPaper(look, PanelShape, look.panel).drawBehind {
+    if (look.bear) {
+        val step = 14.dp.toPx()
+        val band = BearOat.copy(alpha = .30f)
+        var x = step/4
+        while (x < size.width) { drawLine(band, Offset(x,0f), Offset(x,size.height),step/2); x += step }
+        var y = step/4
+        while (y < size.height) { drawLine(band, Offset(0f,y),Offset(size.width,y),step/2); y += step }
+    }
+}
+
+@Composable
+private fun FloatingMark(look: FloatLook, modifier: Modifier) {
+    Canvas(modifier) {
+        if (look.bear) {
+            bearHead(center, size.minDimension*.43f)
+        } else {
+            val h = size.minDimension
+            for (i in -2..2) {
+                val mid = center.x + i*h*.17f
+                val r = h * when (i) { 0 -> .39f; -1,1 -> .25f; else -> .13f }
+                drawLine(look.accent, Offset(mid,center.y-r),Offset(mid,center.y+r),h*.095f,cap=androidx.compose.ui.graphics.StrokeCap.Round)
+            }
+        }
+    }
+}
 
 // ---------- 宫殿样式主题 ----------
 
@@ -112,7 +171,15 @@ private fun PalacePanelTheme(content: @Composable () -> Unit) {
         onSurfaceVariant = colors.mute,
         outlineVariant = colors.border,
     )
-    MaterialTheme(colorScheme = scheme, content = content)
+    val look = floatingLook()
+    if (look == null) {
+        MaterialTheme(colorScheme = scheme, content = content)
+    } else {
+        MaterialTheme(colorScheme = scheme.copy(surface=look.paper, onSurface=look.ink,
+            primary=look.accent, onSurfaceVariant=look.muted, outlineVariant=look.edge)) {
+            CompositionLocalProvider(LocalContentColor provides look.ink) { content() }
+        }
+    }
 }
 
 /** 悬浮窗展示的会话状态 */
@@ -150,6 +217,7 @@ private val DockInk = Color(0xFF3C3C3C)
 @Composable
 fun ChatFloatingBubble(state: FloatingChatUiState, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
+    val look = floatingLook()
     val palace = palaceColors()
     val context = LocalContext.current
     val view = LocalView.current
@@ -203,10 +271,12 @@ fun ChatFloatingBubble(state: FloatingChatUiState, onClick: () -> Unit) {
                     ),
                 )
                 .clip(shape)
-                .background(Color.White.copy(alpha = 0.92f)),
+                .then(if (look == null) Modifier.background(Color.White.copy(alpha = 0.92f)) else Modifier.floatPaper(look,shape,look.panel)),
         ) {
             // 22x22 按钮：左 6 右 4 上下 7，镜像时左右对调
-            DockIcon(
+            if (look != null) {
+                FloatingMark(look, Modifier.align(Alignment.Center).size(24.dp))
+            } else DockIcon(
                 modifier = Modifier
                     .padding(
                         start = if (atRight) 6.dp else 4.dp,
@@ -217,7 +287,7 @@ fun ChatFloatingBubble(state: FloatingChatUiState, onClick: () -> Unit) {
                     .size(22.dp),
             )
             val dot = when {
-                state.generating -> DockDot(palace.accent, pulse = true)
+                state.generating -> DockDot(look?.accent ?: palace.accent, pulse = true)
                 state.error != null || state.pendingTools.isNotEmpty() -> DockDot(colors.error, pulse = false)
                 state.hasReply -> DockDot(palace.ok, pulse = false)
                 else -> null
@@ -283,6 +353,7 @@ fun ChatFloatingPanel(
     onResumeQueue: () -> Unit,
 ) {
     PalacePanelTheme {
+        val look = floatingLook()
         // 窗口和屏幕一样宽，大屏上限制宽度并居中
         Box(modifier = Modifier.fillMaxWidth().heightIn(max = maxHeight), contentAlignment = Alignment.TopCenter) {
             // 外观沿用聊天页的 Snow 底色 + 玻璃（白底、0.5dp 白描边、两条内高光、两层柔和阴影）。
@@ -292,13 +363,14 @@ fun ChatFloatingPanel(
                     .widthIn(max = 560.dp)
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .then(if (look != null) Modifier.floatPanel(look) else Modifier
                     .flatGlass(PanelShape, fillAlpha = 0.58f, edgeAlpha = 0.90f, shadows = GlassShadows)
                     .background(
                         Brush.verticalGradient(
                             listOf(palaceColors().bgTop, palaceColors().bgMid, palaceColors().bgBottom),
                         ),
                     )
-                    .background(Color.White.copy(alpha = 0.40f)),
+                    .background(Color.White.copy(alpha = 0.40f))),
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -361,6 +433,8 @@ private fun PanelHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
+        val look = floatingLook()
+        if (look != null) FloatingMark(look, Modifier.size(26.dp))
         Column(modifier = Modifier.weight(1f).padding(start = 4.dp, end = 4.dp)) {
             Text(
                 text = state.title.ifBlank { stringResource(R.string.chat_page_new_chat) },
@@ -399,7 +473,7 @@ private fun MessagePreview(text: String, isReasoning: Boolean, generating: Boole
     // 气泡形状和聊天页一致：首角 4dp，其余 20dp；底色白 0.58 + 同一组玻璃描边/高光/阴影
     val contentColor = if (isReasoning) PanelMuted else MaterialTheme.colorScheme.onSurface
     CompositionLocalProvider(LocalContentColor provides contentColor) {
-        Box(modifier = Modifier.flatGlass(BubbleShape, fillAlpha = 0.58f, edgeAlpha = 0.90f, shadows = GlassShadows)) {
+        Box(modifier = Modifier.then(floatingLook()?.let { Modifier.floatPaper(it, BubbleShape) } ?: Modifier.flatGlass(BubbleShape, fillAlpha = 0.58f, edgeAlpha = 0.90f, shadows = GlassShadows))) {
             Markdown(
                 content = text,
                 style = MaterialTheme.typography.bodyMedium,
@@ -420,7 +494,7 @@ private fun PendingToolCard(
     onOpenConversation: () -> Unit,
 ) {
     val isAskUser = tool.toolName == ASK_USER_TOOL_NAME
-    Box(modifier = Modifier.flatGlass(CardShape, fillAlpha = 0.56f, edgeAlpha = 1.0f, shadows = GlassShadows)) {
+    Box(modifier = Modifier.then(floatingLook()?.let { Modifier.floatPaper(it, CardShape) } ?: Modifier.flatGlass(CardShape, fillAlpha = 0.56f, edgeAlpha = 1.0f, shadows = GlassShadows))) {
         Column(
             modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -504,7 +578,7 @@ private fun ReplyBar(
             onValueChange = { text = it },
             modifier = Modifier
                 .weight(1f)
-                .flatGlass(InputShape, fillAlpha = 0.56f, edgeAlpha = 0.90f, shadows = GlassShadows),
+                .then(floatingLook()?.let { Modifier.floatPaper(it, InputShape) } ?: Modifier.flatGlass(InputShape, fillAlpha = 0.56f, edgeAlpha = 0.90f, shadows = GlassShadows)),
             placeholder = {
                 Text(
                     stringResource(
@@ -544,14 +618,19 @@ private fun GlassIconButton(onClick: () -> Unit, enabled: Boolean, icon: ImageVe
     Box(
         modifier = Modifier
             .size(44.dp)
-            .flatGlass(CircleShape, fillAlpha = 0.56f, edgeAlpha = 1.0f, shadows = GlassShadows)
+            .then(floatingLook()?.let { Modifier.floatPaper(it, CircleShape, if (icon == HugeIcons.ArrowUp02 && enabled) it.accent else it.paper) } ?: Modifier.flatGlass(CircleShape, fillAlpha = 0.56f, edgeAlpha = 1.0f, shadows = GlassShadows))
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
+        val look = floatingLook()
+        if (look?.bear == true && icon == HugeIcons.ArrowUp02) {
+            Canvas(Modifier.size(23.dp).semantics { contentDescription = description }) {
+                bearPaw(center, size.minDimension*.5f, if (enabled) BearMilk else BearLine.copy(alpha=.55f))
+            }
+        } else Icon(
             icon,
             contentDescription = description,
-            tint = if (enabled) PanelIconInk else PanelIconInk.copy(alpha = 0.4f),
+            tint = if (!enabled) PanelIconInk.copy(alpha=.4f) else if (look != null && icon == HugeIcons.ArrowUp02) look.paper else PanelIconInk,
             modifier = Modifier.size(20.dp),
         )
     }
