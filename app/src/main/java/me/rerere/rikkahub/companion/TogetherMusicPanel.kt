@@ -40,7 +40,9 @@ fun TogetherMusicPanel(owner: String) {
     val ink = if (bear) BearInk else MaterialTheme.colorScheme.onSurface
     val sub = if (bear) BearSub else MaterialTheme.colorScheme.onSurfaceVariant
     val cream = if (bear) BearMilk else MaterialTheme.colorScheme.surface
-    Surface(color = background, contentColor = ink, shape = RoundedCornerShape(18.dp), modifier = Modifier.widthIn(max = 190.dp).height(34.dp)) {
+    if (bear) {
+        BearDeck(active,song,state) { TogetherMusic.enable(owner); expanded=true }
+    } else Surface(color = background, contentColor = ink, shape = RoundedCornerShape(18.dp), modifier = Modifier.widthIn(max = 190.dp).height(34.dp)) {
         Row(Modifier.fillMaxWidth().height(34.dp).clickable { TogetherMusic.enable(owner); expanded = true }.padding(horizontal = 5.dp), verticalAlignment = Alignment.CenterVertically) {
             if (song?.cover?.isNotBlank() == true) AsyncImage(model = song.cover, contentDescription = "一起听", modifier = Modifier.size(25.dp).clip(CircleShape))
             else Canvas(Modifier.size(25.dp)) {

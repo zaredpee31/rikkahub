@@ -1,6 +1,7 @@
 package me.rerere.rikkahub.ui.components.ai
 
 import me.rerere.rikkahub.companion.bearInputPanel
+import me.rerere.rikkahub.companion.bakeryBase
 import me.rerere.rikkahub.companion.BearSub
 import me.rerere.rikkahub.companion.BearCream
 import me.rerere.rikkahub.companion.BearMilk
@@ -294,8 +295,8 @@ fun ChatInput(
                 .navigationBarsPadding()
                 .padding(horizontal = 8.dp)
                 .padding(bottom = 8.dp)
-                .then(if (bearIn) Modifier.bearInputPanel() else Modifier),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .then(if (bearIn) Modifier.bakeryBase() else Modifier),
+            verticalArrangement = Arrangement.spacedBy(if (bearIn) 4.dp else 8.dp)
         ) {
             if (holding) {
                 RecordingCard(
@@ -365,20 +366,11 @@ fun ChatInput(
                 // 药盒、麦克风放到胶囊上面一排小方块
                 val showMic = onSendSpecial != null && !voiceState.isActive && asrState.isAvailable
                 if (bearIn) {
-                    val bearChip: @Composable (String, String, () -> Unit) -> Unit = { icon, label, action ->
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center, modifier = Modifier.width(42.dp).clickable(onClick = action)) {
-                            Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { Text(icon, fontSize = 18.sp, color = BearInk) }
-                            Text(label, fontSize = 8.sp, lineHeight = 10.sp, color = BearSub, maxLines = 1)
-                        }
-                    }
-                    Row(Modifier.fillMaxWidth().height(32.dp).padding(horizontal = 2.dp), horizontalArrangement = Arrangement.Start, verticalAlignment = Alignment.CenterVertically) {
-                        plusBtn()
-                        if (onOpenPills != null) bearChip("♡", "药盒", onOpenPills)
-                        if (showMic) bearChip(if (holdMode) "⌨" else "♩", if (holdMode) "打字" else "语音") { holdMode = !holdMode }
-                        if (onOpenStickers != null) bearChip("☺", "表情", onOpenStickers)
-                        Spacer(Modifier.weight(1f))
-                        me.rerere.rikkahub.companion.TogetherMusicPanel(assistant.id.toString())
-                    }
+                    me.rerere.rikkahub.companion.BearTray(
+                        assistant.id.toString(), onOpenPills,
+                        if (showMic) ({ holdMode = !holdMode }) else null,
+                        holdMode, onOpenStickers,
+                    )
                 } else if (!inside && (onTop || (skinInput?.showChips != false && (onOpenPills != null || showMic)))) {
                     val chipBg = skinColor(skinInput?.chipColor) ?: Color.White.copy(alpha = 0.7f)
                     val chipTint = skinColor(skinInput?.iconTint) ?: ChatIconInk
@@ -395,7 +387,7 @@ fun ChatInput(
                 }
             }
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().then(if (bearIn) Modifier.padding(horizontal=8.dp) else Modifier),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy((skinInput?.gap ?: 6f).dp),
             ) {

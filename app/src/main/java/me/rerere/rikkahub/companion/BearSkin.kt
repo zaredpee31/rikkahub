@@ -645,16 +645,16 @@ fun BearTopBar(
                         for (i in -1..1) drawLine(ink,c+Offset(i*2.dp.toPx(),2.dp.toPx()),c+Offset(i*2.dp.toPx(),4.dp.toPx()),.55.dp.toPx())
                     }
                 }
-                Text("阿辞今天烤了什么？",modifier=Modifier.align(Alignment.BottomCenter),fontSize=(13*k).sp,lineHeight=17.sp,fontWeight=FontWeight.Bold,color=ink,maxLines=1)
+                WoodLetters("阿辞今天烤了什么？",14.5f*k,Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(17.dp))
             }
             Box(Modifier.offset(unit*100f,69.dp).size(unit*160f,20.dp).clickable(onClick=onMcp),contentAlignment=Alignment.Center) {
-                Text("$handle · ${mcpText.replace(":", "")}",fontSize=(8.5f*k).sp,lineHeight=11.sp,color=sub,maxLines=1,overflow=TextOverflow.Ellipsis)
+                WoodLetters("$handle · ${mcpText.replace(":", "")}",8.5f*k,Modifier.fillMaxWidth().height(14.dp),latin=true)
             }
             Box(Modifier.offset(unit*6f,34.dp).size(unit*74f,48.dp).then(if(onMenu!=null) Modifier.clickable(onClick=onMenu) else Modifier).padding(start=unit*14f),contentAlignment=Alignment.Center) {
-                Text("后厨",fontSize=(11*k).sp,color=ink,maxLines=1)
+                WoodLetters("后厨",11.6f*k,Modifier.fillMaxWidth().height(19.dp))
             }
             Box(Modifier.offset(unit*280f,34.dp).size(unit*74f,48.dp).clickable(onClick=onNewChat).padding(start=unit*14f),contentAlignment=Alignment.Center) {
-                Text("新一炉",fontSize=(11*k).sp,color=ink,maxLines=1)
+                WoodLetters("新一炉",11.6f*k,Modifier.fillMaxWidth().height(19.dp))
             }
         }
     }
