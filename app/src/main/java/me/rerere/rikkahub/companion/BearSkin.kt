@@ -913,3 +913,52 @@ fun BearStatsRow(content: @Composable () -> Unit) {
         }
     }
 }
+
+/** 独立语音胶囊，不叠加文字气泡的内边距。 */
+@Composable
+fun BearVoiceBar(seconds: Int, mine: Boolean, playing: Boolean, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(50)
+    val ink = Color(0xFF895F48)
+    val bars = (7 + seconds.coerceIn(0, 60) / 5)
+    val rhythm = remember { floatArrayOf(4f, 8f, 13f, 7f, 10f, 16f, 9f, 5f, 7f) }
+    val phase = if (playing) {
+        rememberInfiniteTransition(label = "bearVoice").animateFloat(
+            0f, 1f, infiniteRepeatable(tween(880, easing = LinearEasing)), label = "pawWave",
+        )
+    } else null
+    val duration: @Composable () -> Unit = {
+        Text("${seconds}″", color = ink, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1)
+    }
+    val paw: @Composable () -> Unit = {
+        Canvas(Modifier.size(16.dp)) {
+            bearPaw(Offset(size.width / 2, size.height * 0.6f), size.minDimension * 0.45f, Color(0xFFBB8D68))
+        }
+    }
+    Row(
+        modifier = modifier.padding(vertical = 3.dp).heightIn(min = 36.dp)
+            .drawBehind {
+                drawRoundRect(BearOatDeep, Offset(0f, 2.dp.toPx()), size, CornerRadius(size.height / 2))
+            }
+            .background(Color(0xFFFFF8E6), shape).border(1.dp, BearLine, shape)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        if (mine) duration() else paw()
+        Canvas(Modifier.size((bars * 4.2f).dp, 18.dp)) {
+            val step = size.width / bars
+            val t = phase?.value
+            repeat(bars) { i ->
+                val x = (if (mine) i + 0.5f else bars - i - 0.5f) * step
+                val h = if (t == null) rhythm[i % rhythm.size] else 10f + 6f * sin(2 * PI * t + i * 1.4).toFloat()
+                val half = (h - 2f).dp.toPx() / 2
+                drawLine(
+                    if (i * 3 < bars * 2) ink else Color(0xFFC19A79),
+                    Offset(x, center.y - half), Offset(x, center.y + half),
+                    strokeWidth = 2.1.dp.toPx(), cap = StrokeCap.Round,
+                )
+            }
+        }
+        if (mine) paw() else duration()
+    }
+}

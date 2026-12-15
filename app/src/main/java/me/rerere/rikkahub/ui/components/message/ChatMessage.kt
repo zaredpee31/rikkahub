@@ -1,6 +1,7 @@
 package me.rerere.rikkahub.ui.components.message
 
 import me.rerere.rikkahub.companion.BearReadMark
+import me.rerere.rikkahub.companion.BearVoiceBar
 import kotlinx.datetime.toJavaLocalDateTime
 import me.rerere.rikkahub.companion.bearBubble
 import me.rerere.rikkahub.companion.musiBubble
@@ -720,6 +721,7 @@ private fun SpecialContent(
         if (!speaking) playingIndex = -1
     }
     val display = LocalSettings.current.displaySetting
+    val bearVoice = LocalChatSkin.current?.topBar?.layout == "bear"
     val musiVoice = LocalChatSkin.current?.bubbleThem?.avatarFrame == "polaroid"
     Column(
         verticalArrangement = Arrangement.spacedBy(BubbleGap),
@@ -768,16 +770,18 @@ private fun SpecialContent(
                         val onVoiceLong: () -> Unit = {
                                 shownText = if (index in shownText) shownText - index else shownText + index
                             }
-                        if (musiVoice) {
-                            MusiVoiceBar(
-                                segment.seconds, mine, playing,
-                                Modifier.combinedClickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
-                                    onClick = onVoiceClick,
-                                    onLongClick = onVoiceLong,
-                                ),
+                        if (bearVoice || musiVoice) {
+                            val tap = Modifier.combinedClickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = onVoiceClick,
+                                onLongClick = onVoiceLong,
                             )
+                            if (bearVoice) {
+                                BearVoiceBar(segment.seconds, mine, playing, tap)
+                            } else {
+                                MusiVoiceBar(segment.seconds, mine, playing, tap)
+                            }
                         } else
                         ChatMessageBubble(
                             role = if (mine) MessageRole.USER else MessageRole.ASSISTANT,
