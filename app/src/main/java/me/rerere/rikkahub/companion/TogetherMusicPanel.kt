@@ -2,6 +2,7 @@ package me.rerere.rikkahub.companion
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -13,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import me.rerere.rikkahub.companion.LocalChatSkin
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -32,29 +34,29 @@ fun TogetherMusicPanel(owner: String) {
     var results by remember { mutableStateOf<List<TogetherSong>>(emptyList()) }
     val scope = rememberCoroutineScope()
     val bear = LocalChatSkin.current?.input?.layout == "bear"
-    val background = if (bear) Color(0xFFFFF8E6) else MaterialTheme.colorScheme.surfaceContainerHigh
-    val ink = if (bear) Color(0xFF895F48) else MaterialTheme.colorScheme.onSurface
     val active = state.enabled && TogetherMusic.owner == owner
     val song = if (active) state.song else null
-    Surface(color = background, contentColor = ink, shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(horizontal = 10.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(42.dp).clickable { TogetherMusic.enable(owner); expanded = true }, contentAlignment = Alignment.Center) {
-                if (song != null) AsyncImage(model = song.cover, contentDescription = "打开播放器", modifier = Modifier.size(34.dp).clip(CircleShape))
-                else Text("♫", color = ink, fontSize = 22.sp)
+    val background = if (bear) BearCream else MaterialTheme.colorScheme.surfaceContainerHigh
+    val ink = if (bear) BearInk else MaterialTheme.colorScheme.onSurface
+    val sub = if (bear) BearSub else MaterialTheme.colorScheme.onSurfaceVariant
+    val cream = if (bear) BearMilk else MaterialTheme.colorScheme.surface
+    Surface(color = background, contentColor = ink, shape = RoundedCornerShape(18.dp), modifier = Modifier.widthIn(max = 190.dp).height(34.dp)) {
+        Row(Modifier.fillMaxWidth().height(34.dp).clickable { TogetherMusic.enable(owner); expanded = true }.padding(horizontal = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (song?.cover?.isNotBlank() == true) AsyncImage(model = song.cover, contentDescription = "一起听", modifier = Modifier.size(25.dp).clip(CircleShape))
+            else Canvas(Modifier.size(25.dp)) {
+                drawCircle(BearOatDeep); drawCircle(BearLine, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+                drawCircle(BearLine, radius = size.minDimension * .10f)
             }
-            Column(Modifier.weight(1f).clickable { TogetherMusic.enable(owner); expanded = true }) {
-                Text(if (active) song?.name ?: "一起听 · 点歌" else "一起听", maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
-                if (active) Text(TogetherMusic.lyricLine().ifBlank { state.error ?: if (state.loading) "正在加载…" else song?.artist ?: "导入网易云歌单" }, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Column(Modifier.weight(1f).padding(horizontal = 5.dp)) {
+                Text(if (active) song?.name ?: "一起听" else "一起听", maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 10.sp, color = ink)
+                Text(if (!active) "网易云歌单" else TogetherMusic.lyricLine().ifBlank { song?.artist ?: "点歌" }, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 8.sp, color = sub)
             }
             if (active) {
-                TextButton(onClick = { TogetherMusic.next(-1) }, contentPadding = PaddingValues(0.dp), modifier = Modifier.width(36.dp)) { Text("Ⅰ◀", color = ink) }
-                TextButton(onClick = { TogetherMusic.toggle() }, contentPadding = PaddingValues(0.dp), modifier = Modifier.width(36.dp)) { Text(if (state.playing || state.loading) "Ⅱ" else "▶", color = ink) }
-                TextButton(onClick = { TogetherMusic.next(1) }, contentPadding = PaddingValues(0.dp), modifier = Modifier.width(36.dp)) { Text("▶Ⅰ", color = ink) }
-                TextButton(onClick = { TogetherMusic.close() }, contentPadding = PaddingValues(0.dp), modifier = Modifier.width(30.dp)) { Text("×", color = ink) }
-            }
+                TextButton(onClick = { TogetherMusic.toggle() }, contentPadding = PaddingValues(0.dp), modifier = Modifier.size(26.dp)) { Text(if (state.playing) "Ⅱ" else "▶", fontSize = 11.sp, color = ink) }
+            } else Text("♫", modifier = Modifier.padding(horizontal = 3.dp), fontSize = 15.sp, color = sub)
         }
     }
-    if (expanded) ModalBottomSheet(onDismissRequest = { expanded = false }, containerColor = background, contentColor = ink) {
+    if (expanded) ModalBottomSheet(onDismissRequest = { expanded = false }, containerColor = cream, contentColor = ink) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("一起听", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))

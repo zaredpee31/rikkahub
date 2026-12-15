@@ -1,7 +1,6 @@
 package me.rerere.rikkahub.ui.components.ai
 
 import me.rerere.rikkahub.companion.bearInputPanel
-import me.rerere.rikkahub.companion.bearShelf
 import me.rerere.rikkahub.companion.BearSub
 import me.rerere.rikkahub.companion.BearCream
 import me.rerere.rikkahub.companion.BearMilk
@@ -298,7 +297,6 @@ fun ChatInput(
                 .then(if (bearIn) Modifier.bearInputPanel() else Modifier),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            me.rerere.rikkahub.companion.TogetherMusicPanel(assistant.id.toString())
             if (holding) {
                 RecordingCard(
                     heard = holdHeard,
@@ -366,34 +364,33 @@ fun ChatInput(
             if (capsule) {
                 // 药盒、麦克风放到胶囊上面一排小方块
                 val showMic = onSendSpecial != null && !voiceState.isActive && asrState.isAvailable
-                if (!inside && (onTop || (skinInput?.showChips != false && (onOpenPills != null || showMic || (bearIn && onOpenStickers != null))))) {
+                if (bearIn) {
+                    val bearChip: @Composable (String, String, () -> Unit) -> Unit = { icon, label, action ->
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center, modifier = Modifier.width(42.dp).clickable(onClick = action)) {
+                            Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { Text(icon, fontSize = 18.sp, color = BearInk) }
+                            Text(label, fontSize = 8.sp, lineHeight = 10.sp, color = BearSub, maxLines = 1)
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().height(32.dp).padding(horizontal = 2.dp), horizontalArrangement = Arrangement.Start, verticalAlignment = Alignment.CenterVertically) {
+                        plusBtn()
+                        if (onOpenPills != null) bearChip("♡", "药盒", onOpenPills)
+                        if (showMic) bearChip(if (holdMode) "⌨" else "♩", if (holdMode) "打字" else "语音") { holdMode = !holdMode }
+                        if (onOpenStickers != null) bearChip("☺", "表情", onOpenStickers)
+                        Spacer(Modifier.weight(1f))
+                        me.rerere.rikkahub.companion.TogetherMusicPanel(assistant.id.toString())
+                    }
+                } else if (!inside && (onTop || (skinInput?.showChips != false && (onOpenPills != null || showMic)))) {
                     val chipBg = skinColor(skinInput?.chipColor) ?: Color.White.copy(alpha = 0.7f)
                     val chipTint = skinColor(skinInput?.iconTint) ?: ChatIconInk
                     Row(
-                        modifier = if (bearIn) Modifier.fillMaxWidth().bearShelf() else (if (onTop) Modifier.fillMaxWidth() else Modifier).padding(start = 4.dp),
-                        horizontalArrangement = if (bearIn) Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally) else Arrangement.spacedBy((skinInput?.chipGap ?: 8f).dp),
+                        modifier = (if (onTop) Modifier.fillMaxWidth() else Modifier).padding(start = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy((skinInput?.chipGap ?: 8f).dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (onTop) plusBtn()
-                        if (onOpenPills != null) {
-                            SkinChip(skinInput?.pillIcon, ThinPillIcon, "药盒", chipBg, chipTint, onOpenPills)
-                        }
-                        if (showMic) {
-                            SkinChip(
-                                if (holdMode) skinInput?.keyboardIcon else skinInput?.micIcon,
-                                if (holdMode) ThinKeyboardIcon else ThinMicIcon,
-                                if (holdMode) "切回打字" else "按住说话",
-                                chipBg, chipTint,
-                            ) { holdMode = !holdMode }
-                        }
-                        if (bearIn && onOpenStickers != null) {
-                            SkinChip("表情", ThinSmileIcon, "表情包", chipBg, chipTint, onOpenStickers)
-                        }
-                        
-                        if (onTop) {
-                            Spacer(Modifier.weight(1f))
-                            tailBtns()
-                        }
+                        if (onOpenPills != null) SkinChip(skinInput?.pillIcon, ThinPillIcon, "药盒", chipBg, chipTint, onOpenPills)
+                        if (showMic) SkinChip(if (holdMode) skinInput?.keyboardIcon else skinInput?.micIcon, if (holdMode) ThinKeyboardIcon else ThinMicIcon, if (holdMode) "切回打字" else "按住说话", chipBg, chipTint) { holdMode = !holdMode }
+                        if (onTop) { Spacer(Modifier.weight(1f)); tailBtns() }
                     }
                 }
             }
