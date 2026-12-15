@@ -1,9 +1,8 @@
 package me.rerere.rikkahub.ui.components.message
 
 import me.rerere.rikkahub.companion.BearTimeTag
-import me.rerere.rikkahub.companion.BearStatsRow
-import me.rerere.rikkahub.companion.bearFloorCard
 import me.rerere.rikkahub.companion.BearFloorCookie
+import me.rerere.rikkahub.companion.BearStatsRow
 import me.rerere.rikkahub.companion.bearRound
 import me.rerere.rikkahub.companion.BearSub
 import me.rerere.rikkahub.companion.bearStacked
@@ -154,11 +153,11 @@ fun ColumnScope.ChatMessageActionButtons(
             }
         }
     } else if (bearF) {
-        Column(Modifier.fillMaxWidth().bearFloorCard()) {
+        Column(Modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             if (settings.displaySetting.showDateTimeInMessage) {
                 BearTimeTag(java.time.format.DateTimeFormatter.ofPattern("M月d日 HH:mm").format(message.createdAt.toJavaLocalDateTime()))
@@ -171,7 +170,9 @@ fun ColumnScope.ChatMessageActionButtons(
             ChatMessageActionButton(icon = HugeIcons.Refresh03, contentDescription = stringResource(R.string.regenerate), onClick = onRegenerateClick, modifier = Modifier.bearRound(), tint = BearSub)
             ChatMessageActionButton(icon = HugeIcons.MoreVertical, contentDescription = stringResource(R.string.more_options), onClick = onOpenActionSheet, modifier = Modifier.bearRound(), tint = BearSub)
         }
-        if (skinFloor?.showStats != false && settings.displaySetting.showTokenUsage && message.usage != null) BearStatsRow { ChatMessageNerdLine(message = message) }
+        if (skinFloor?.showStats != false && settings.displaySetting.showTokenUsage && message.usage != null) {
+            BearStatsRow { ChatMessageNerdLine(message = message) }
+        }
         }
     } else {
         // 助手横条：48dp 高、圆角 20、liquidGlass（底 0.56、描边 1.00、阴影 0 1 3 黑 0.04，不传渐变）

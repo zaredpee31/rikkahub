@@ -309,50 +309,25 @@ fun BearChip(text: String) {
     }
 }
 
-/** 楼层号：号码直接印在一块饼干上 */
+/** 楼层号：小饼干旁压印编号 */
 @Composable
 fun BearFloorCookie(text: String) {
-    Box(
-        modifier = Modifier
-            .heightIn(min = 24.dp)
-            .widthIn(min = 24.dp)
-            .drawBehind {
-                val cr = CornerRadius(6.dp.toPx())
-                drawRoundRect(BearOatDeep, cornerRadius = cr)
-                drawRoundRect(BearLine, cornerRadius = cr, style = Stroke(0.8.dp.toPx()))
-                val d = 4.dp.toPx()
-                listOf(Offset(d, d), Offset(size.width - d, d), Offset(d, size.height - d), Offset(size.width - d, size.height - d))
-                    .forEach { drawCircle(BearPress, 0.8.dp.toPx(), it) }
-            }
-            .padding(horizontal = 5.dp),
-        contentAlignment = Alignment.Center,
-    ) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        Canvas(Modifier.size(15.dp)) { bearCookie(Offset.Zero, this.size.minDimension) }
         Text(text, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif, color = BearInk, maxLines = 1)
     }
 }
 
-/** 剪尾时间牌 */
+/** 时间戳：小钟和浅焦糖字 */
 @Composable
 fun BearTimeTag(text: String) {
-    Box(
-        modifier = Modifier
-            .drawBehind {
-                val n = 7.dp.toPx()
-                val p = Path().apply {
-                    moveTo(0f, 0f); lineTo(size.width, 0f); lineTo(size.width - n, size.height / 2)
-                    lineTo(size.width, size.height); lineTo(0f, size.height); close()
-                }
-                drawPath(p, BearTag)
-                val a = 2.dp.toPx()
-                val seam = Path().apply {
-                    moveTo(a,a); lineTo(size.width-2*a,a); lineTo(size.width-n-a,size.height/2)
-                    lineTo(size.width-2*a,size.height-a); lineTo(a,size.height-a); close()
-                }
-                drawPath(seam,BearCream.copy(alpha=.65f),style=Stroke(.5.dp.toPx(),pathEffect=PathEffect.dashPathEffect(floatArrayOf(a,a))))
-            }
-            .padding(start = 10.dp, end = 17.dp, top = 4.dp, bottom = 4.dp),
-    ) {
-        Text(text, fontSize = 10.sp, lineHeight = 12.sp, color = BearMilk, maxLines = 1)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        Canvas(Modifier.size(10.dp)) {
+            drawCircle(BearSub, style = Stroke(1.dp.toPx()))
+            drawLine(BearSub, Offset(size.width / 2, size.height * .22f), Offset(size.width / 2, size.height * .52f), 1.dp.toPx())
+            drawLine(BearSub, Offset(size.width / 2, size.height * .52f), Offset(size.width * .7f, size.height * .62f), 1.dp.toPx())
+        }
+        Text(text, fontSize = 9.sp, lineHeight = 11.sp, color = BearSub, maxLines = 1)
     }
 }
 
@@ -884,32 +859,6 @@ fun BearHeadButton(icon: ImageVector, description: String, onClick: () -> Unit) 
         Box(Modifier.align(Alignment.BottomCenter).size(33.dp,15.dp).background(BearCream,RoundedCornerShape(3.dp)).border(.7.dp,BearLine,RoundedCornerShape(3.dp)),contentAlignment=Alignment.Center) {
             Canvas(Modifier.align(Alignment.CenterStart).padding(start=3.dp).size(3.dp)) { drawCircle(BearLine,style=Stroke(.6.dp.toPx())) }
             Text(label,modifier=Modifier.padding(start=4.dp),fontSize=8.sp,lineHeight=10.sp,color=BearInk,maxLines=1)
-        }
-    }
-}
-
-/** 助手楼层：一整张奶白小卡，底下垫一层燕麦 */
-fun Modifier.bearFloorCard(): Modifier = this
-    .drawBehind {
-        val sh = 2.5.dp.toPx()
-        val bs = Size(size.width, size.height - sh)
-        val cr = CornerRadius(14.dp.toPx())
-        drawRoundRect(BearOat, Offset(0f, sh), bs, cr)
-        drawRoundRect(BearMilk.copy(alpha = 0.95f), Offset.Zero, bs, cr)
-        drawRoundRect(BearLine, Offset.Zero, bs, cr, style = Stroke(0.9.dp.toPx()))
-    }
-    .padding(start = 8.dp, end = 6.dp, top = 6.dp, bottom = 8.5.dp)
-
-/** 卡片第二行：虚线隔开，牛奶盒小熊 + 用量 */
-@Composable
-fun BearStatsRow(content: @Composable () -> Unit) {
-    Column {
-        Canvas(Modifier.fillMaxWidth().padding(vertical = 5.dp).height(1.dp)) {
-            drawLine(BearOat, Offset(0f, 0f), Offset(this.size.width, 0f), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())))
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.padding(start = 2.dp)) {
-            AsyncImage(model = BEAR_IMG + "milk.png", contentDescription = null, modifier = Modifier.size(width = 14.dp, height = 17.dp))
-            content()
         }
     }
 }
