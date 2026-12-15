@@ -6,6 +6,15 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.border
+import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
+import me.rerere.rikkahub.companion.BearCream
+import me.rerere.rikkahub.companion.BearMilk
+import me.rerere.rikkahub.companion.BearInk
+import me.rerere.rikkahub.companion.BearLine
+import me.rerere.rikkahub.companion.bearPaw
+import me.rerere.rikkahub.companion.LocalChatSkin
+import me.rerere.rikkahub.companion.isBearSkin
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -49,6 +58,7 @@ fun ChatMessageHomeNote(
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val c = palaceColors()
+    val bear = isBearSkin(LocalChatSkin.current)
     val shape = RoundedCornerShape(16.dp)
 
     Column(
@@ -58,22 +68,24 @@ fun ChatMessageHomeNote(
         Row(
             modifier = Modifier
                 .clip(shape)
-                .border(1.dp, c.border, shape)
+                .then(if (bear) Modifier.background(BearCream) else Modifier)
+                .border(1.dp, if (bear) BearLine else c.border, shape)
                 .clickable { expanded = !expanded }
                 .padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+            if (bear) Canvas(Modifier.size(14.dp)) { bearPaw(center, 6.dp.toPx(), BearLine) }
             Text(
                 text = message.homeNote.orEmpty(),
                 fontSize = 12.5.sp,
-                color = c.ink2,
+                color = if (bear) BearInk else c.ink2,
             )
             Icon(
                 imageVector = if (expanded) HugeIcons.ArrowUp01 else HugeIcons.ArrowDown01,
                 contentDescription = null,
                 modifier = Modifier.size(14.dp),
-                tint = c.ink2,
+                tint = if (bear) BearInk else c.ink2,
             )
         }
 
@@ -82,7 +94,7 @@ fun ChatMessageHomeNote(
             enter = expandVertically() + fadeIn(),
             exit = shrinkVertically() + fadeOut(),
         ) {
-            PalaceGlass {
+            val body: @Composable () -> Unit = {
                 Column(
                     modifier = Modifier.padding(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -95,6 +107,11 @@ fun ChatMessageHomeNote(
                         PalaceTextButton(stringResource(R.string.delete), onClick = onDelete, color = c.error)
                     }
                 }
+            }
+            if (bear) {
+                Column(Modifier.clip(shape).background(BearMilk).border(1.dp,BearLine,shape)) { body() }
+            } else {
+                PalaceGlass { body() }
             }
         }
     }

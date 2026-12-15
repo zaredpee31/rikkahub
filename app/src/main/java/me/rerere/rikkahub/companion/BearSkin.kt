@@ -570,7 +570,16 @@ fun BearTopBar(
     val ink = skinColor(top.text) ?: BearInk
     val sub = skinColor(top.subText) ?: BearSub
     val handle = top.handle?.takeUnless { it.isBlank() || it == "Butter Bear" } ?: "Baked for Aoi"
-    Box(Modifier.fillMaxWidth().background(BearCream).windowInsetsPadding(WindowInsets.statusBars), contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.fillMaxWidth().background(BearCream).drawBehind {
+        // 与下方遮阳篷共用 20 格条纹，系统栏只铺底，不移动按钮。
+        val width = minOf(size.width,460.dp.toPx())
+        val left = (size.width-width)/2f
+        val h = (size.height-100.dp.toPx()).coerceAtLeast(0f)
+        repeat(20) { i ->
+            val col = if (i%2==0) BearOat else Color(0xFFFFF3DC)
+            drawRect(col,Offset(left+i*width/20f,0f),Size(width/20f+.4f,h+1f))
+        }
+    }.windowInsetsPadding(WindowInsets.statusBars), contentAlignment = Alignment.TopCenter) {
         BoxWithConstraints(Modifier.widthIn(max=460.dp).fillMaxWidth().height(100.dp)) {
             val unit = maxWidth / 360f
             val k = (maxWidth.value / 360f).coerceIn(.72f,1.1f)
