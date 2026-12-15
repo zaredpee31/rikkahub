@@ -709,15 +709,17 @@ private fun SpecialContent(
     var player by remember { mutableStateOf<MediaPlayer?>(null) }
     var playerIndex by remember { mutableIntStateOf(-1) }
     fun stopPlayer() {
+        me.rerere.rikkahub.companion.TogetherMusic.duck(false)
         player?.release()
         player = null
         playerIndex = -1
     }
     DisposableEffect(Unit) {
-        onDispose { player?.release() }
+        onDispose { player?.release(); me.rerere.rikkahub.companion.TogetherMusic.duck(false) }
     }
     // 朗读结束后，语音条的波纹停下来
-    LaunchedEffect(speaking) {
+    LaunchedEffect(speaking, playerIndex) {
+        if (playingIndex >= 0 || playerIndex >= 0) me.rerere.rikkahub.companion.TogetherMusic.duck(speaking || playerIndex >= 0)
         if (!speaking) playingIndex = -1
     }
     val display = LocalSettings.current.displaySetting

@@ -298,6 +298,7 @@ fun ChatInput(
                 .then(if (bearIn) Modifier.bearInputPanel() else Modifier),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            me.rerere.rikkahub.companion.TogetherMusicPanel(assistant.id.toString())
             if (holding) {
                 RecordingCard(
                     heard = holdHeard,

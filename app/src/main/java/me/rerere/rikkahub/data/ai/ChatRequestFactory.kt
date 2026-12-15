@@ -94,6 +94,7 @@ class ChatRequestFactory(
         me.rerere.rikkahub.data.ai.transformers.MemoryRecallTransformer, // 记忆桶每句自动找
         DrivesTransformer,
         me.rerere.rikkahub.data.ai.transformers.PillTailTransformer, // 她挂的药丸（[药丸:名]），只在她这句是最新一句时贴
+        me.rerere.rikkahub.data.ai.transformers.TogetherMusicTransformer,
         InnerMonologueTransformer, // 放最后，离开口最近
     )
 
