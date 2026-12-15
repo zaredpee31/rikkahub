@@ -1,6 +1,7 @@
 package me.rerere.rikkahub.ui.components.ai
 
 import me.rerere.rikkahub.companion.bearInputPanel
+import me.rerere.rikkahub.companion.bearShelf
 import me.rerere.rikkahub.companion.BearSub
 import me.rerere.rikkahub.companion.BearCookiePair
 import me.rerere.rikkahub.companion.BearHeadButton
@@ -278,7 +279,7 @@ fun ChatInput(
                 startY = 0f,
                 endY = (size.height - imeInsets.getBottom(this)).coerceAtLeast(1f),
             )
-            onDrawBehind { drawRect(brush) }
+            onDrawBehind { if (!bearIn) drawRect(brush) }
         },
     ) {
         Column(
@@ -307,7 +308,7 @@ fun ChatInput(
             )
             if (inside) MusiProgress(skinInput?.progressLeft ?: "01:24", skinInput?.progressRight ?: "03:48", Modifier.fillMaxWidth().padding(horizontal = 4.dp))
             // 皮肤 buttonsOnTop：加号、表情、发送也放到胶囊上面那一排
-            val onTop = capsule && skinInput?.buttonsOnTop == true
+            val onTop = !bearIn && capsule && skinInput?.buttonsOnTop == true
             val plusBtn: @Composable () -> Unit = {
                 val plus = skinInput?.plusIcon
                 if (bearIn) {
@@ -357,12 +358,12 @@ fun ChatInput(
             if (capsule) {
                 // 药盒、麦克风放到胶囊上面一排小方块
                 val showMic = onSendSpecial != null && !voiceState.isActive && asrState.isAvailable
-                if (!inside && (onTop || (skinInput?.showChips != false && (onOpenPills != null || showMic)))) {
+                if (!inside && (onTop || (skinInput?.showChips != false && (onOpenPills != null || showMic || (bearIn && onOpenStickers != null))))) {
                     val chipBg = skinColor(skinInput?.chipColor) ?: Color.White.copy(alpha = 0.7f)
                     val chipTint = skinColor(skinInput?.iconTint) ?: ChatIconInk
                     Row(
-                        modifier = (if (onTop || bearIn) Modifier.fillMaxWidth() else Modifier).padding(start = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy((skinInput?.chipGap ?: 8f).dp),
+                        modifier = if (bearIn) Modifier.fillMaxWidth().bearShelf() else (if (onTop) Modifier.fillMaxWidth() else Modifier).padding(start = 4.dp),
+                        horizontalArrangement = if (bearIn) Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally) else Arrangement.spacedBy((skinInput?.chipGap ?: 8f).dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (onTop) plusBtn()
