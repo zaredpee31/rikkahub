@@ -168,6 +168,7 @@ fun ColumnScope.ChatMessageActionButtons(
             ChatMessageActionButton(icon = HugeIcons.Refresh03, contentDescription = stringResource(R.string.regenerate), onClick = onRegenerateClick, modifier = Modifier.bearRound(), tint = BearSub)
             ChatMessageActionButton(icon = HugeIcons.MoreVertical, contentDescription = stringResource(R.string.more_options), onClick = onOpenActionSheet, modifier = Modifier.bearRound(), tint = BearSub)
         }
+        if (skinFloor?.showStats != false) Box(Modifier.padding(start = 8.dp, top = 2.dp)) { ChatMessageNerdLine(message = message) }
     } else {
         // 助手横条：48dp 高、圆角 20、liquidGlass（底 0.56、描边 1.00、阴影 0 1 3 黑 0.04，不传渐变）
         Row(
