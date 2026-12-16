@@ -16,6 +16,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -59,16 +60,38 @@ fun WoodLetters(label:String, sizeDp:Float, modifier:Modifier=Modifier, latin:Bo
 fun Modifier.bakeryBase(): Modifier = padding(bottom=3.dp).drawBehind {
     val y=size.width*.095f;val cr=CornerRadius(13.dp.toPx());val h=(size.height-y).coerceAtLeast(1f)
     drawRoundRect(BearOatDeep,Offset(0f,y+2.dp.toPx()),Size(size.width,h),cr)
-    drawRoundRect(Color(0xfff9e4bf),Offset(0f,y),Size(size.width,h),cr)
-    drawRoundRect(BearLine,Offset(0f,y),Size(size.width,h),cr,style=Stroke(.85.dp.toPx()))
-    val pad=3.dp.toPx()
-    drawRoundRect(BearCream,Offset(pad,y+pad),Size(size.width-pad*2,h-pad*2),CornerRadius(10.dp.toPx()),style=Stroke(1.dp.toPx()))
-    val shelf=size.width*.204f
-    drawRoundRect(Color(0xfff3d9b1),Offset(5.dp.toPx(),y+5.dp.toPx()),Size(size.width-10.dp.toPx(),shelf-y-6.dp.toPx()),CornerRadius(6.dp.toPx()))
-    drawLine(BearCaramel,Offset(pad,shelf),Offset(size.width-pad,shelf),1.dp.toPx())
-    for (i in 0..3) for(j in 0..7) {
-        val x=(j+.26f)*size.width/8; val z=y+(i+1)*size.width*.019f
-        drawLine(Color(0x42c99b69),Offset(x,z),Offset(x+size.width*.047f,z+1.dp.toPx()),.35.dp.toPx())
+    drawRoundRect(BearCream, Offset(0f,y), Size(size.width,h), cr)
+    drawRoundRect(BearLine, Offset(0f,y), Size(size.width,h), cr, style=Stroke(.85.dp.toPx()))
+    val pad = 3.dp.toPx()
+    drawRoundRect(BearMilk, Offset(pad,y+pad), Size(size.width-pad*2,h-pad*2),
+        CornerRadius(10.dp.toPx()), style=Stroke(1.dp.toPx()))
+    val shelf = size.width * .204f
+    val u = size.width / 360f
+    val top = y / u
+    val depth = (shelf - y) / u
+    withTransform({ scale(u, u, Offset.Zero) }) {
+        // Use the same maple face and grain as the header, with a shallower lower lip.
+        drawRoundRect(Color(0xFFF9E3BD), Offset(.5f, top+.5f), Size(359f,depth-.5f), CornerRadius(12f))
+        drawRect(Color(0xFFF9E3BD), Offset(.5f,top+12f), Size(359f,depth-12f))
+        drawRoundRect(BearCream, Offset(3f,top+3f), Size(354f,depth-4f), CornerRadius(9f), style=Stroke(.75f))
+        for (row in 0..8) {
+            val z = top + 6f + row * 3.4f
+            val grain = androidx.compose.ui.graphics.Path().apply {
+                for (col in 0..10) {
+                    val x = 7f + col * 31f + (row * 13 + col * 7) % 6
+                    val bend = if (col % 2 == 0) 2f else -2f
+                    moveTo(x,z); cubicTo(x+10f,z-bend,x+18f,z+bend,x+27f,z)
+                }
+            }
+            drawPath(grain, if (row%2==0) Color(0xFFEAC99D) else Color(0xFFFFEFD5), style=Stroke(.4f))
+        }
+        for (i in 0..2) {
+            val z = top + depth - 1f + i*.65f
+            drawLine(when(i) { 0 -> BearCream; 1 -> BearOatDeep; else -> BearCaramel },
+                Offset(3f,z), Offset(357f,z), .75f)
+        }
+        bearPaw(Offset(51f,top+depth+5.5f),3.3f,BearCaramel)
+        bearPaw(Offset(308f,size.height/u-7f),3.3f,BearCaramel)
     }
 }.padding(bottom=6.dp)
 

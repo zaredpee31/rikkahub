@@ -1,9 +1,9 @@
 package me.rerere.rikkahub.ui.components.message
 
+import androidx.compose.ui.draw.rotate
 import me.rerere.rikkahub.companion.BearTimeTag
 import me.rerere.rikkahub.companion.BearFloorCookie
 import me.rerere.rikkahub.companion.BearStatsRow
-import me.rerere.rikkahub.companion.bearRound
 import me.rerere.rikkahub.companion.BearSub
 import me.rerere.rikkahub.companion.bearStacked
 import me.rerere.rikkahub.companion.BearChip
@@ -164,11 +164,11 @@ fun ColumnScope.ChatMessageActionButtons(
             }
             if (floor != null) BearFloorCookie("$floor")
             ChatMessageBranchLabel(node = node)
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.width(4.dp))
             ChatMessageBranchArrows(node = node, onUpdate = onUpdate, tint = BearSub)
-            ChatMessageActionButton(icon = HugeIcons.Copy01, contentDescription = stringResource(R.string.copy), onClick = onCopy, modifier = Modifier.bearRound(), tint = BearSub)
-            ChatMessageActionButton(icon = HugeIcons.Refresh03, contentDescription = stringResource(R.string.regenerate), onClick = onRegenerateClick, modifier = Modifier.bearRound(), tint = BearSub)
-            ChatMessageActionButton(icon = HugeIcons.MoreVertical, contentDescription = stringResource(R.string.more_options), onClick = onOpenActionSheet, modifier = Modifier.bearRound(), tint = BearSub)
+            ChatMessageActionButton(icon = HugeIcons.Copy01, contentDescription = stringResource(R.string.copy), onClick = onCopy, modifier = Modifier, tint = BearSub)
+            ChatMessageActionButton(icon = HugeIcons.Refresh03, contentDescription = stringResource(R.string.regenerate), onClick = onRegenerateClick, modifier = Modifier, tint = BearSub)
+            ChatMessageActionButton(icon = HugeIcons.MoreVertical, contentDescription = stringResource(R.string.more_options), onClick = onOpenActionSheet, modifier = Modifier.rotate(90f), tint = BearSub)
         }
         if (skinFloor?.showStats != false && settings.displaySetting.showTokenUsage && message.usage != null) {
             BearStatsRow { ChatMessageNerdLine(message = message) }
