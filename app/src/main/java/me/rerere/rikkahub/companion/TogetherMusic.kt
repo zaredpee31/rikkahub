@@ -24,6 +24,7 @@ data class TogetherState(
     val songs: List<TogetherSong> = emptyList(), val index: Int = -1,
     val position: Int = 0, val duration: Int = 0, val lyrics: List<Pair<Int, String>> = emptyList(),
     val error: String? = null,
+    val shelf: String = "我的歌单", val shelves: List<String> = listOf("我的歌单"), val mode: Int = 0,
 ) { val song get() = songs.getOrNull(index) }
 
 object TogetherMusic {
@@ -41,15 +42,19 @@ object TogetherMusic {
     private var player: MediaPlayer? = null
     private var focus: AudioFocusRequest? = null
     private var generation = 0
-    private var shuffle = false
+    private val library = linkedMapOf<String, List<TogetherSong>>()
     private var ducked = false
     private fun change(fn: (TogetherState) -> TogetherState) { state.value = fn(state.value) }
     fun init(context: Context) {
         if (app != null) return
         app = context.applicationContext
         runCatching {
-            val raw = app!!.getSharedPreferences("together_music", 0).getString("songs", "[]")!!
-            change { it.copy(songs = parseSongs(JSONArray(raw))) }
+            val prefs = context.getSharedPreferences("together_music", 0)
+            val book = JSONObject(prefs.getString("library", "{}") ?: "{}")
+            book.keys().forEach { name -> library[name] = parseSongs(book.getJSONArray(name), true) }
+            if (library.isEmpty()) library["我的歌单"] = parseSongs(JSONArray(prefs.getString("songs", "[]") ?: "[]"), true)
+            val name = prefs.getString("current", null)?.takeIf { it in library } ?: library.keys.first()
+            change { it.copy(songs = library.getValue(name), shelf = name, shelves = library.keys.toList()) }
         }
         scope.launch {
             while (isActive) {
@@ -58,7 +63,45 @@ object TogetherMusic {
             }
         }
     }
-    private fun save() { app?.getSharedPreferences("together_music", 0)?.edit()?.putString("songs", JSONArray(state.value.songs.map { it.json() }).toString())?.apply() }
+    private fun save() {
+        val s = state.value
+        library[s.shelf] = s.songs
+        val book = JSONObject()
+        library.forEach { (k, v) -> book.put(k, JSONArray(v.map { it.json() })) }
+        app?.getSharedPreferences("together_music", 0)?.edit()?.putString("library", book.toString())?.putString("current", s.shelf)?.apply()
+        change { it.copy(shelves = library.keys.toList()) }
+    }
+    fun selectShelf(name: String) {
+        val rows = library[name] ?: return
+        if (name == state.value.shelf) return
+        pause(); player?.release(); player = null
+        change { TogetherState(enabled = it.enabled, shelf = name, songs = rows, shelves = library.keys.toList(), mode = it.mode) }
+        save()
+    }
+    fun newShelf(name: String, rows: List<TogetherSong> = emptyList()) {
+        require(name.isNotBlank() && name !in library && name != state.value.shelf) { "请换一个不重复的歌单名" }
+        save(); library[name] = rows; selectShelf(name)
+    }
+    fun renameShelf(name: String) {
+        require(name.isNotBlank() && name !in library) { "请换一个不重复的歌单名" }
+        library.remove(state.value.shelf); change { it.copy(shelf = name) }; save()
+    }
+    fun deleteShelf() {
+        if (library.size < 2) return
+        library.remove(state.value.shelf); selectShelf(library.keys.first())
+    }
+    fun appendTracks(rows: List<TogetherSong>) {
+        change { it.copy(songs = it.songs + rows) }; save()
+    }
+    fun removeTracks(indices: Set<Int>) {
+        val s = state.value
+        val rows = s.songs.filterIndexed { i, _ -> i !in indices }
+        if (s.index in indices) {
+            pause(); player?.release(); player = null
+            change { it.copy(songs = rows, index = -1, position = 0, duration = 0, lyrics = emptyList(), error = null) }
+        } else change { it.copy(songs = rows, index = s.index - indices.count { n -> n in 0 until s.index }) }
+        save()
+    }
     fun enable(assistant: String) {
         if (owner != assistant) close()
         if (!state.value.enabled) session++
@@ -113,11 +156,11 @@ object TogetherMusic {
                     p.start(); change { it.copy(loading = false, playing = true, duration = p.duration) }
                 }
             }
-            p.setOnCompletionListener { if (player === p && state.value.playing) { if (state.value.index + 1 >= state.value.songs.size && !shuffle) pause() else next(1) } }
+            p.setOnCompletionListener { if (player === p && state.value.playing) { if (state.value.mode == 1) play() else next(1) } }
             p.setOnErrorListener { _, _, _ ->
                 if (player === p) { pause(); change { it.copy(error = "这首歌暂时无法播放，可以切歌或稍后重试") } }; true
             }
-            runCatching { p.setDataSource(song.url); p.prepareAsync() }.onFailure {
+            runCatching { if (song.url.startsWith("content://")) p.setDataSource(context, android.net.Uri.parse(song.url)) else p.setDataSource(song.url); p.prepareAsync() }.onFailure {
                 pause(); change { s -> s.copy(error = "这首歌的音源不可用") }
             }
             if (song.lyric.isNotBlank()) {
@@ -146,19 +189,19 @@ object TogetherMusic {
     fun next(delta: Int) {
         val s = state.value
         if (s.songs.isEmpty()) return
-        val i = if (shuffle) s.songs.indices.random() else if (s.index < 0) 0 else Math.floorMod(s.index + delta, s.songs.size)
+        val i = if (s.mode == 2) s.songs.indices.random() else if (s.index < 0) 0 else Math.floorMod(s.index + delta, s.songs.size)
         play(i)
     }
     fun seek(ms: Int) { runCatching { player?.seekTo(ms.coerceIn(0, state.value.duration)) } }
-    fun setShuffle(value: Boolean) { shuffle = value }
+    fun cycleMode() = change { it.copy(mode = (it.mode + 1) % 3) }
     fun duck(value: Boolean) { ducked = value; runCatching { player?.setVolume(if (value) .15f else 1f, if (value) .15f else 1f) } }
     private fun get(url: String): String = http.newCall(Request.Builder().url(url).build()).execute().use {
         check(it.isSuccessful); it.body?.string().orEmpty()
     }
-    private fun parseSongs(a: JSONArray): List<TogetherSong> = (0 until a.length()).mapNotNull { n ->
+    private fun parseSongs(a: JSONArray, local: Boolean = false): List<TogetherSong> = (0 until a.length()).mapNotNull { n ->
         val x = a.optJSONObject(n) ?: return@mapNotNull null
         val url = x.optString("url")
-        if (!url.startsWith("https://")) return@mapNotNull null
+        if (!url.startsWith("https://") && !(local && url.startsWith("content://"))) return@mapNotNull null
         TogetherSong(x.optString("id").ifBlank { Regex("[?&]id=(\\d+)").find(url)?.groupValues?.get(1).orEmpty() }, x.optString("name").ifBlank { x.optString("title") }, x.optString("artist").ifBlank { x.optString("author") }, x.optString("cover").ifBlank { x.optString("pic") }, url, x.optString("lyric").ifBlank { x.optString("lrc") })
     }
     suspend fun catalog(kind: String, raw: String): List<TogetherSong> = withContext(Dispatchers.IO) {
@@ -182,14 +225,6 @@ object TogetherMusic {
             if (rows.isNotEmpty()) return@withContext rows
         }
         error("暂时没有获取到歌曲，请检查公开歌单或稍后重试")
-    }
-    suspend fun importPlaylist(raw: String): Int {
-        val songs = catalog("playlist", raw)
-        withContext(Dispatchers.Main) {
-            pause(); player?.release(); player = null
-            change { it.copy(songs = songs, index = -1, position = 0, duration = 0, lyrics = emptyList(), error = null) }; save()
-        }
-        return songs.size
     }
     fun addAndPlay(song: TogetherSong, queueOnly: Boolean = false) {
         if (!state.value.enabled) return

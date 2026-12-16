@@ -20,6 +20,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.*
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -28,18 +42,12 @@ fun TogetherMusicPanel(owner: String) {
     LaunchedEffect(Unit) { TogetherMusic.init(context) }
     val state by TogetherMusic.state.collectAsState()
     var expanded by remember { mutableStateOf(false) }
-    var input by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf("") }
-    var results by remember { mutableStateOf<List<TogetherSong>>(emptyList()) }
-    val scope = rememberCoroutineScope()
     val bear = LocalChatSkin.current?.input?.layout == "bear"
     val active = state.enabled && TogetherMusic.owner == owner
     val song = if (active) state.song else null
     val background = if (bear) BearCream else MaterialTheme.colorScheme.surfaceContainerHigh
     val ink = if (bear) BearInk else MaterialTheme.colorScheme.onSurface
     val sub = if (bear) BearSub else MaterialTheme.colorScheme.onSurfaceVariant
-    val cream = if (bear) BearMilk else MaterialTheme.colorScheme.surface
     if (bear) {
         BearDeck(active,song,state) { TogetherMusic.enable(owner); expanded=true }
     } else Surface(color = background, contentColor = ink, shape = RoundedCornerShape(18.dp), modifier = Modifier.widthIn(max = 190.dp).height(34.dp)) {
@@ -58,66 +66,260 @@ fun TogetherMusicPanel(owner: String) {
             } else Text("♫", modifier = Modifier.padding(horizontal = 3.dp), fontSize = 15.sp, color = sub)
         }
     }
-    if (expanded) ModalBottomSheet(onDismissRequest = { expanded = false }, containerColor = cream, contentColor = ink) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("一起听", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                TextButton(onClick = { TogetherMusic.close(); expanded = false }) { Text("结束一起听", color = ink) }
-            }
-            if (song != null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    AsyncImage(model = song.cover, contentDescription = "专辑封面", modifier = Modifier.size(72.dp).clip(CircleShape))
-                    Column(Modifier.padding(start = 16.dp).weight(1f)) {
-                        Text(song.name, maxLines = 2); Text(song.artist, fontSize = 12.sp)
-                        Text(TogetherMusic.lyricLine(), maxLines = 2, fontSize = 12.sp)
+    if (expanded && active) MusicCard(state) { expanded = false }
+}
+
+@Composable
+fun MusicVolumeTarget(window: android.view.Window) {
+    val state by TogetherMusic.state.collectAsState()
+    DisposableEffect(window, state.enabled) {
+        val old = window.volumeControlStream
+        if (state.enabled) window.volumeControlStream = android.media.AudioManager.STREAM_MUSIC
+        onDispose { if (state.enabled) window.volumeControlStream = old }
+    }
+}
+
+private val coal = Color(0xFF17171A)
+private val mist = Color(0xFFF4F4F7)
+private val muted = Color(0xFF73737A)
+private fun stamp(ms: Int) = "${ms / 60000}:${(ms / 1000 % 60).toString().padStart(2, '0')}"
+
+@Composable
+private fun MusicCard(s: TogetherState, dismiss: () -> Unit) {
+    var library by remember { mutableStateOf(false) }
+    fun back() { if (library) library = false else dismiss() }
+    Dialog(onDismissRequest = { back() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        (LocalView.current.parent as? DialogWindowProvider)?.window?.let { w ->
+            MusicVolumeTarget(w)
+            SideEffect { w.setDimAmount(.08f) }
+        }
+        BoxWithConstraints(Modifier.fillMaxSize().imePadding().navigationBarsPadding().statusBarsPadding().clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { dismiss() }, contentAlignment = Alignment.BottomCenter) {
+            val bottom = if (maxHeight > 610.dp) 100.dp else 8.dp
+            val h = minOf(490.dp, maxHeight - bottom - 4.dp).coerceAtLeast(1.dp)
+            Surface(Modifier.padding(bottom = bottom).widthIn(max = 420.dp).fillMaxWidth(.94f).height(h), shape = RoundedCornerShape(26.dp), color = Color.White, contentColor = coal, shadowElevation = 9.dp) {
+                Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.padding(top = 9.dp).size(32.dp, 4.dp).background(Color(0xFFD4D4D9), CircleShape))
+                    Box(Modifier.fillMaxWidth().height(43.dp), contentAlignment = Alignment.Center) {
+                        if (library) Box(Modifier.align(Alignment.CenterStart)) { Glyph("返回") { library = false } }
+                        Text(if (library) "PLAYLIST" else "PLAYER", fontSize = 12.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+                        Box(Modifier.align(Alignment.CenterEnd)) { Glyph("收起", dismiss) }
+                    }
+                    if (library) MusicLibrary(s) { library = false } else {
+                        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Record(s) { library = true } }
+                        Text(s.song?.name ?: "选择歌曲", Modifier.basicMarquee(), fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1)
+                        Text(s.song?.artist?.ifBlank { "本地音频" } ?: s.shelf, fontSize = 12.sp, color = muted, maxLines = 1)
+                        Text(s.error ?: if (s.loading) "正在加载…" else if (s.song == null) "点唱片打开歌单" else TogetherMusic.lyricLine(), Modifier.padding(top = 5.dp).basicMarquee(), fontSize = 12.sp, maxLines = 1, color = if (s.error == null) muted else Color(0xFFAB453D))
+                        var drag by remember(s.song) { mutableStateOf<Float?>(null) }
+                        val fraction = drag ?: (s.position.toFloat() / s.duration.coerceAtLeast(1)).coerceIn(0f,1f)
+                        Box(Modifier.fillMaxWidth().height(34.dp), contentAlignment = Alignment.CenterStart) {
+                            Box(Modifier.fillMaxWidth().height(3.dp).background(mist, CircleShape))
+                            Box(Modifier.fillMaxWidth(fraction).height(3.dp).background(coal, CircleShape))
+                            Slider(value = fraction, onValueChange = { drag = it }, onValueChangeFinished = { drag?.let { TogetherMusic.seek((it * s.duration).toInt()) }; drag = null }, enabled = s.duration > 0, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0f })
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(stamp((fraction * s.duration).toInt()), fontSize = 10.sp, color = muted)
+                            Text(stamp(s.duration), fontSize = 10.sp, color = muted)
+                        }
+                        Row(Modifier.fillMaxWidth().height(59.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Glyph(listOf("列表循环", "单曲循环", "随机")[s.mode]) { TogetherMusic.cycleMode() }
+                            Glyph("上一首") { TogetherMusic.next(-1) }
+                            Glyph(if (s.playing || s.loading) "暂停" else "播放") { if (s.songs.isEmpty()) library = true else TogetherMusic.toggle() }
+                            Glyph("下一首") { TogetherMusic.next(1) }
+                            Glyph("歌单") { library = true }
+                        }
+                        Text("结束一起听", Modifier.clickable { TogetherMusic.close(); dismiss() }.padding(7.dp), color = muted, fontSize = 11.sp)
                     }
                 }
-                Slider(value = state.position.toFloat().coerceIn(0f, state.duration.coerceAtLeast(1).toFloat()), onValueChange = { TogetherMusic.seek(it.toInt()) }, valueRange = 0f..state.duration.coerceAtLeast(1).toFloat(), enabled = state.duration > 0)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("${state.position / 60000}:${(state.position / 1000 % 60).toString().padStart(2, '0')}", fontSize = 11.sp)
-                    Text("${state.duration / 60000}:${(state.duration / 1000 % 60).toString().padStart(2, '0')}", fontSize = 11.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Record(s: TogetherState, open: () -> Unit) {
+    var angle by remember(s.song) { mutableFloatStateOf(0f) }
+    LaunchedEffect(s.playing, s.song) {
+        if (s.playing) {
+            var last = withFrameNanos { it }
+            while (true) withFrameNanos { now -> angle = (angle + (now - last) / 50000000f) % 360f; last = now }
+        }
+    }
+    Box(Modifier.fillMaxHeight(.95f).aspectRatio(1f).clickable(onClickLabel = "打开歌单", onClick = open), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            drawCircle(Color(0xFFE6E6EA), size.width * .46f, style = Stroke(.8.dp.toPx()))
+            drawCircle(Color(0xFFE6E6EA), size.width * .47f, style = Stroke(.6.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4f,4f))))
+            drawCircle(coal, 2.dp.toPx(), Offset(center.x, size.height * .04f))
+            drawCircle(muted, 1.7.dp.toPx(), Offset(size.width * .27f, size.height * .9f))
+            drawCircle(coal, size.width * .39f)
+            repeat(19) { drawCircle(Color(0x28FFFFFF), size.width * (.19f + it * .01f), style = Stroke(1f)) }
+            drawCircle(muted, size.width * .16f)
+        }
+        if (!s.song?.cover.isNullOrBlank()) AsyncImage(model = s.song?.cover, contentDescription = "唱片封面", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(.78f).graphicsLayer { rotationZ = angle }.clip(CircleShape))
+        Box(Modifier.size(15.dp).background(Color.White, CircleShape).border(2.dp, muted, CircleShape))
+        Canvas(Modifier.fillMaxSize()) {
+            val w = size.width
+            val pin = Offset(.86f*w, .08f*w)
+            drawCircle(muted, .029f*w, pin, style = Stroke(1.3.dp.toPx()))
+            drawCircle(coal, .009f*w, pin)
+            val elbow = Offset((if (s.playing) .88f else .96f)*w,.32f*w)
+            val tip = Offset((if (s.playing) .83f else .93f)*w,.41f*w)
+            drawLine(coal,pin,elbow,1.4.dp.toPx()); drawLine(coal,elbow,tip,1.4.dp.toPx())
+            drawLine(coal,tip,tip + (elbow-tip)*.27f,3.dp.toPx())
+        }
+    }
+}
+
+@Composable
+private fun Glyph(label: String, click: () -> Unit) {
+    val big = label == "播放" || label == "暂停"
+    val c = if (big) Color.White else coal
+    Box(Modifier.size(if (big) 46.dp else 38.dp).clip(CircleShape).background(if (big) coal else Color.Transparent).clickable(onClick = click).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(19.dp)) {
+            val k = size.width / 24f
+            fun line(x:Int,y:Int,a:Int,b:Int,weight:Float=1.8f) = drawLine(c,Offset(x*k,y*k),Offset(a*k,b*k),weight*k,androidx.compose.ui.graphics.StrokeCap.Round)
+            when(label) {
+                "暂停" -> { line(9,6,9,18,4f); line(15,6,15,18,4f) }
+                "播放", "上一首", "下一首" -> {
+                    val d = if (label == "上一首") -1 else 1
+                    val x = if (big) 12 else 12-d
+                    drawPath(androidx.compose.ui.graphics.Path().apply { moveTo((x-5*d)*k,5*k); lineTo((x+6*d)*k,12*k); lineTo((x-5*d)*k,19*k); close() },c)
+                    if (!big) line(12+7*d,6,12+7*d,18,2.7f)
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    TextButton(onClick = { TogetherMusic.next(-1) }) { Text("上一首") }
-                    TextButton(onClick = { TogetherMusic.toggle() }) { Text(if (state.playing || state.loading) "暂停" else "播放") }
-                    TextButton(onClick = { TogetherMusic.next(1) }) { Text("下一首") }
+                "歌单" -> for (y in listOf(6,12,18)) { line(9,y,20,y); drawCircle(c,1.5f*k,Offset(4*k,y*k)) }
+                "随机" -> { line(3,6,7,6); line(7,6,16,18); line(16,18,21,18); line(3,18,7,18); line(7,18,16,6); line(16,6,21,6); for(y in listOf(6,18)) { line(18,y-3,21,y); line(18,y+3,21,y) } }
+                "返回" -> { line(15,5,8,12); line(8,12,15,19) }
+                "收起", "移除歌曲" -> { line(6,6,18,18); line(6,18,18,6) }
+                else -> { line(4,11,4,6); line(4,6,20,6); line(17,3,20,6); line(17,9,20,6); line(20,13,20,18); line(20,18,4,18); line(7,15,4,18); line(7,21,4,18); if (label == "单曲循环") { line(12,9,12,15); line(10,11,12,9) } }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MusicField(value: String, hint: String, edit: (String) -> Unit) {
+    androidx.compose.foundation.text.BasicTextField(value = value, onValueChange = edit, singleLine = true,
+        modifier = Modifier.fillMaxWidth().background(mist, RoundedCornerShape(15.dp)).padding(12.dp),
+        textStyle = androidx.compose.ui.text.TextStyle(color = coal, fontSize = 13.sp),
+        decorationBox = { input -> Box { if (value.isEmpty()) Text(hint, fontSize = 12.sp, color = muted, maxLines = 1); input() } })
+}
+
+@Composable
+private fun MusicLibrary(s: TogetherState, player: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var tab by remember { mutableIntStateOf(0) }
+    var query by remember(tab,s.shelf) { mutableStateOf("") }
+    var results by remember { mutableStateOf<List<TogetherSong>>(emptyList()) }
+    var menu by remember { mutableStateOf(false) }
+    var edit by remember(tab,s.shelf) { mutableStateOf("") }
+    var title by remember(edit,tab) { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+    var multi by remember(tab,s.shelf) { mutableStateOf(false) }
+    var selected by remember(s.songs,multi) { mutableStateOf(setOf<Int>()) }
+    fun runTask(block: suspend () -> Unit) {
+        if (busy) return
+        scope.launch {
+            busy = true; message = ""
+            try { block() } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { message = if (e is IllegalArgumentException || e is IllegalStateException) e.message ?: "操作失败" else "暂时无法读取，请稍后重试" }
+            finally { busy = false }
+        }
+    }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { files ->
+        if (files.isNotEmpty()) runTask {
+            val tracks = withContext(Dispatchers.IO) {
+                val cr = context.contentResolver
+                files.mapNotNull { uri -> runCatching {
+                    cr.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    val name = cr.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null } ?: "本地音频"
+                    TogetherSong("local", name.substringBeforeLast('.'), "本地音频", "", uri.toString(), "")
+                }.getOrNull() }
+            }
+            TogetherMusic.appendTracks(tracks)
+            message = "已加入 ${tracks.size} / ${files.size} 首"; tab = 0
+        }
+    }
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().background(mist,CircleShape).padding(3.dp)) {
+            listOf("播放列表","在线搜歌","导入音频").forEachIndexed { i, label ->
+                Box(Modifier.weight(1f).clip(CircleShape).background(if (tab == i) Color.White else mist).clickable(enabled = !busy) { tab = i; message = "" }.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
+                    Text(label, color = if (tab == i) coal else muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
-            OutlinedTextField(value = input, onValueChange = { input = it }, label = { Text("歌单分享链接 / ID，或搜索歌名") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-            Row {
-                TextButton(enabled = !busy && input.isNotBlank(), onClick = {
-                    busy = true
-                    scope.launch {
-                        try { message = "已导入 ${TogetherMusic.importPlaylist(input)} 首"; results = emptyList() }
-                        catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                        catch (e: Exception) { message = e.message ?: "导入失败" }
-                        finally { busy = false }
+        }
+        LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp), contentPadding = PaddingValues(bottom = 14.dp)) {
+            if (tab == 0) {
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) {
+                            Text(s.shelf + "  ﹀", Modifier.fillMaxWidth().background(mist, RoundedCornerShape(14.dp)).clickable { menu = true }.padding(11.dp), fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                s.shelves.forEach { name -> DropdownMenuItem(text = { Text(name) }, onClick = { menu = false; TogetherMusic.selectShelf(name); message = "" }) }
+                            }
+                        }
+                        TextButton(onClick = { edit = "新建" }) { Text("＋", color = coal) }
+                        TextButton(onClick = { edit = "改名" }) { Text("编辑", color = coal) }
                     }
-                }) { Text("导入歌单") }
-                TextButton(enabled = !busy && input.isNotBlank(), onClick = {
-                    busy = true
-                    scope.launch {
-                        try { results = TogetherMusic.catalog("search", input); message = "搜索结果 · 点歌曲播放" }
-                        catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                        catch (e: Exception) { message = e.message ?: "搜索失败" }
-                        finally { busy = false }
+                }
+                if (edit.isNotEmpty()) item {
+                    Column {
+                        if (edit != "删除") MusicField(title, "${edit}歌单 · 输入名称") { title = it }
+                        Row {
+                            TextButton(onClick = { runTask {
+                                when (edit) {
+                                    "删除" -> TogetherMusic.deleteShelf()
+                                    "新建" -> TogetherMusic.newShelf(title.trim())
+                                    else -> TogetherMusic.renameShelf(title.trim())
+                                }
+                                edit = ""
+                            } }) { Text(if (edit == "删除") "确认删除歌单" else edit) }
+                            if (edit == "改名" && s.shelves.size > 1) TextButton(onClick = { edit = "删除" }) { Text("删除歌单") }
+                            TextButton(onClick = { edit = "" }) { Text("取消") }
+                        }
                     }
-                }) { Text("在线搜歌") }
-                var shuffle by remember { mutableStateOf(false) }
-                TextButton(onClick = { shuffle = !shuffle; TogetherMusic.setShuffle(shuffle) }) { Text(if (shuffle) "随机" else "顺序") }
+                }
+                item { MusicField(query, "搜索歌单内歌曲或歌手…") { query = it } }
+            } else if (tab == 1) {
+                item { MusicField(query,"输入歌曲名或歌手…") { query = it } }
+                item { TextButton(enabled = !busy && query.isNotBlank(), onClick = { runTask { results = emptyList(); results = TogetherMusic.catalog("search",query) } }) { Text("搜索") } }
+            } else {
+                item { Text("网易云歌单", fontWeight = FontWeight.Bold, fontSize = 14.sp) }
+                item { MusicField(title,"新歌单名称（可选）") { title = it } }
+                item { MusicField(query,"粘贴公开歌单分享链接或 ID") { query = it } }
+                item { TextButton(enabled = !busy && query.isNotBlank(), onClick = { runTask {
+                    val name = title.trim().ifBlank { generateSequence(1) { it + 1 }.map { "网易云歌单 $it" }.first { it !in s.shelves } }
+                    val rows = TogetherMusic.catalog("playlist", query)
+                    TogetherMusic.newShelf(name, rows); tab = 0; title = ""; message = "已导入 ${rows.size} 首"
+                } }) { Text("导入为新歌单") } }
+                item { TextButton(enabled = !busy, onClick = { pick.launch(arrayOf("audio/*")) }) { Text("从手机选择音频 · 加入${s.shelf}") } }
             }
-            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            Text(state.error ?: message, fontSize = 11.sp)
-            Text(if (results.isEmpty()) "播放列表 · ${state.songs.size} 首" else "搜索结果", fontSize = 12.sp)
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 280.dp)) {
-                itemsIndexed(if (results.isEmpty()) state.songs else results) { index, item ->
-                    Row(Modifier.fillMaxWidth().clickable { if (results.isEmpty()) TogetherMusic.play(index) else { TogetherMusic.addAndPlay(item); results = emptyList() } }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("${index + 1}".padStart(2, '0'), fontSize = 11.sp, modifier = Modifier.width(32.dp))
-                        Column(Modifier.weight(1f)) { Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp); Text(item.artist, maxLines = 1, fontSize = 11.sp) }
+            if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+            if (message.isNotBlank()) item { Text(message, color = muted, fontSize = 12.sp) }
+            if (tab != 2) {
+                val rows = (if (tab == 0) s.songs else results).withIndex().filter { tab == 1 || it.value.name.contains(query,true) || it.value.artist.contains(query,true) }
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("共 ${rows.size} 首", Modifier.weight(1f), color = muted, fontSize = 12.sp)
+                        if (multi) TextButton(enabled = selected.isNotEmpty(), onClick = { TogetherMusic.removeTracks(selected); multi = false }) { Text("移除 ${selected.size}") }
+                        if (tab == 0) TextButton(onClick = { multi = !multi }) { Text(if (multi) "取消" else "多选", color = coal) }
+                    }
+                }
+                itemsIndexed(rows) { _, row ->
+                    val n = row.index
+                    val song = row.value
+                    val marked = if (multi) n in selected else tab == 0 && n == s.index
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(if (marked) Color(0xFFE0E2EB) else mist).clickable {
+                        if (multi) selected = if (n in selected) selected - n else selected + n
+                        else { if (tab == 0) TogetherMusic.play(n) else TogetherMusic.addAndPlay(song); player() }
+                    }.padding(start = 11.dp).heightIn(min = 42.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text((n+1).toString().padStart(2,'0'), Modifier.width(30.dp), color = muted, fontSize = 11.sp)
+                        Text(song.name + " · " + song.artist, Modifier.weight(1f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (!multi && tab == 0) Glyph("移除歌曲") { TogetherMusic.removeTracks(setOf(n)) }
+                        if (tab == 1) TextButton(onClick = { TogetherMusic.appendTracks(listOf(song)); message = "已加入 ${s.shelf}" }) { Text("＋", color = coal) }
                     }
                 }
             }
-            Spacer(Modifier.height(12.dp))
         }
     }
 }

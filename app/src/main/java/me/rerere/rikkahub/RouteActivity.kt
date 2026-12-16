@@ -161,6 +161,10 @@ class RouteActivity : ComponentActivity() {
 
     @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (me.rerere.rikkahub.companion.TogetherMusic.state.value.enabled &&
+            (event.keyCode == KeyEvent.KEYCODE_VOLUME_UP || event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN)) {
+            return super.dispatchKeyEvent(event)
+        }
         if (event.action == KeyEvent.ACTION_DOWN) {
             val isVolumeUp = when (event.keyCode) {
                 KeyEvent.KEYCODE_VOLUME_UP -> true
@@ -185,6 +189,7 @@ class RouteActivity : ComponentActivity() {
             handleIntent(intent)
         }
         setContent {
+            me.rerere.rikkahub.companion.MusicVolumeTarget(window)
             RikkahubTheme {
                 setSingletonImageLoaderFactory { context ->
                     ImageLoader.Builder(context)
