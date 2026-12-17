@@ -70,7 +70,17 @@ class CoreProfileRepository(
         seedFromLegacyFiles(memoryId)
         val plates = plateDao.getPlates(memoryId)
         fun of(kind: String) = plates.firstOrNull { it.kind == kind }?.content.orEmpty()
-        return prompt(of(USER), of(SELF), of(HOME))
+        val home = of(HOME)
+        val cleaned = home.replace("、健康手环同步、高德地图", "、高德地图")
+            .replace("、滴滴打车、worldline跑团", "、worldline跑团")
+            .replace("囤粮处、崽崽、打车、附近的店", "囤粮处、崽崽、附近的店")
+            .replace("月经周期、银河、手环、节假日", "月经周期、银河、节假日")
+            .replace("邮箱、X、月相梦境", "邮箱、月相梦境")
+            .replace("邮箱、X、信箱标已读", "邮箱、信箱标已读")
+        if (cleaned != home && plateDao.getPlate(memoryId, HOME)?.content == home) {
+            setCore(memoryId, HOME, cleaned)
+        }
+        return prompt(of(USER), of(SELF), cleaned)
     }
 
     /**
