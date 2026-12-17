@@ -204,6 +204,7 @@ fun ChatInput(
     onStopVoiceMode: () -> Unit = {},
     // 直接发出一条文字消息（骰子 [骰子:n]、语音 [语音:秒]文字），不经过输入框里正在写的内容；
     // metadata 会原样挂到 Text part 上（按住说话带 {"voice_file": 录音路径}），不传就没有
+    musicChatId: String = "",
     onSendSpecial: ((String, JsonObject?) -> Unit)? = null,
 ) {
     val toaster = LocalToaster.current
@@ -366,11 +367,15 @@ fun ChatInput(
                 // 药盒、麦克风放到胶囊上面一排小方块
                 val showMic = onSendSpecial != null && !voiceState.isActive && asrState.isAvailable
                 if (bearIn) {
+                    androidx.compose.runtime.key(musicChatId) {
                     me.rerere.rikkahub.companion.BearTray(
                         assistant.id.toString(), onOpenPills,
                         if (showMic) ({ holdMode = !holdMode }) else null,
                         holdMode, onOpenStickers,
+                        if (loading || chatModel == null || onSendSpecial == null || state.isEditing()) null
+                        else { label, id -> onSendSpecial(label, JsonObject(mapOf("musicShareId" to kotlinx.serialization.json.JsonPrimitive(id)))) },
                     )
+                    }
                 } else if (!inside && (onTop || (skinInput?.showChips != false && (onOpenPills != null || showMic)))) {
                     val chipBg = skinColor(skinInput?.chipColor) ?: Color.White.copy(alpha = 0.7f)
                     val chipTint = skinColor(skinInput?.iconTint) ?: ChatIconInk

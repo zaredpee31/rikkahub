@@ -37,7 +37,7 @@ import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TogetherMusicPanel(owner: String) {
+fun TogetherMusicPanel(owner: String, share: ((String,String)->Unit)?) {
     val context = LocalContext.current
     LaunchedEffect(Unit) { TogetherMusic.init(context) }
     val state by TogetherMusic.state.collectAsState()
@@ -66,7 +66,36 @@ fun TogetherMusicPanel(owner: String) {
             } else Text("♫", modifier = Modifier.padding(horizontal = 3.dp), fontSize = 15.sp, color = sub)
         }
     }
-    if (expanded && active) MusicCard(state) { expanded = false }
+    val scope = rememberCoroutineScope()
+    val providers = me.rerere.rikkahub.ui.context.LocalSettings.current.providers
+    val currentShare by rememberUpdatedState(share)
+    var busy by remember { mutableStateOf(false) }
+    if (expanded && active) MusicCard(state, busy, if (share == null) null else ({
+        val session = TogetherMusic.session
+        val tapped = TogetherMusic.state.value
+        if (!busy) {
+            busy = true
+            scope.launch {
+                try {
+                    val (label,id) = MusicShare.share(context.applicationContext,tapped,providers)
+                    if (TogetherMusic.session == session && TogetherMusic.owner == owner && TogetherMusic.state.value.enabled) {
+                        val send = currentShare
+                        if (send != null) { send(label,id); expanded = false }
+                        else android.widget.Toast.makeText(context,"片段已缓存，等回复结束再分享",android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (e: Exception) {
+                    val msg = when {
+                        e.message == "provider" -> "未找到已启用的星辰供应商"
+                        e.message.orEmpty().matches(Regex("HTTP [0-9]{3}")) -> "星辰 ${e.message}，未自动重试"
+                        else -> "片段读取或分析失败，未分享"
+                    }
+                    android.widget.Toast.makeText(context,msg,android.widget.Toast.LENGTH_LONG).show()
+                } finally { busy = false }
+            }
+        }
+        Unit
+    })) { expanded = false }
 }
 
 @Composable
@@ -85,7 +114,7 @@ private val muted = Color(0xFF73737A)
 private fun stamp(ms: Int) = "${ms / 60000}:${(ms / 1000 % 60).toString().padStart(2, '0')}"
 
 @Composable
-private fun MusicCard(s: TogetherState, dismiss: () -> Unit) {
+private fun MusicCard(s: TogetherState, busy: Boolean, share: (() -> Unit)?, dismiss: () -> Unit) {
     var library by remember { mutableStateOf(false) }
     fun back() { if (library) library = false else dismiss() }
     Dialog(onDismissRequest = { back() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -127,7 +156,11 @@ private fun MusicCard(s: TogetherState, dismiss: () -> Unit) {
                             Glyph("下一首") { TogetherMusic.next(1) }
                             Glyph("歌单") { library = true }
                         }
-                        Text("结束一起听", Modifier.clickable { TogetherMusic.close(); dismiss() }.padding(7.dp), color = muted, fontSize = 11.sp)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                            val ready = share != null && !busy && !s.loading && s.song != null && s.duration > 0
+                            Text(if (busy) "分析中…" else "分享给阿辞 · 15秒", Modifier.clickable(enabled = ready) { share?.invoke() }.padding(7.dp), color = if (ready) coal else muted, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            Text("结束一起听", Modifier.clickable { TogetherMusic.close(); dismiss() }.padding(7.dp), color = muted, fontSize = 11.sp)
+                        }
                     }
                 }
             }

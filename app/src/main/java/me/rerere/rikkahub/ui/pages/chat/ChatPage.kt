@@ -519,6 +519,7 @@ private fun ChatPageContent(
                     },
                     onOpenStickers = { showStickerSheet = true },
                     onOpenPills = { showPillSheet = true },
+                    musicChatId = conversation.id.toString(),
                     onSendSpecial = ::sendSpecialText,
                 )
             },

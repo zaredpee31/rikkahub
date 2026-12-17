@@ -96,7 +96,7 @@ fun Modifier.bakeryBase(): Modifier = padding(bottom=3.dp).drawBehind {
 }.padding(bottom=6.dp)
 
 @Composable
-fun BearTray(owner:String,pill:(()->Unit)?,mic:(()->Unit)?,typing:Boolean,stickers:(()->Unit)?) {
+fun BearTray(owner:String,pill:(()->Unit)?,mic:(()->Unit)?,typing:Boolean,stickers:(()->Unit)?,share:((String,String)->Unit)?) {
     BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1202f/246f)) {
         val u=maxWidth/1202f
         Image(painterResource(R.drawable.bear_cookie_shelf),null,Modifier.fillMaxWidth().height(u*206f),contentScale=ContentScale.FillBounds)
@@ -106,7 +106,7 @@ fun BearTray(owner:String,pill:(()->Unit)?,mic:(()->Unit)?,typing:Boolean,sticke
             }
         }
         plate(118f,"药盒",pill);plate(278f,if(typing) "打字" else "语音",mic);plate(436f,"表情",stickers)
-        Box(Modifier.align(Alignment.TopEnd).width(u*652f).fillMaxHeight()) { TogetherMusicPanel(owner) }
+        Box(Modifier.align(Alignment.TopEnd).width(u*652f).fillMaxHeight()) { TogetherMusicPanel(owner,share) }
     }
 }
 
