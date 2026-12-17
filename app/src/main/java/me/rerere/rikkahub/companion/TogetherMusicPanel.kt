@@ -73,7 +73,7 @@ fun TogetherMusicPanel(owner: String, share: ((String,String)->Unit)?) {
     var choice by remember { mutableStateOf(prefs.getString("provider", null)) }
     val selected = options.firstOrNull { it.id.toString() == choice } ?: options.singleOrNull()
     var choose by remember { mutableStateOf(false) }
-    var rejected by remember { mutableStateOf(false) }
+    var failure by remember { mutableStateOf<MusicShare.Failure?>(null) }
     val currentShare by rememberUpdatedState(share)
     var busy by remember { mutableStateOf(false) }
     if (expanded && active) MusicCard(state, busy, if (share == null) null else ({
@@ -93,8 +93,8 @@ fun TogetherMusicPanel(owner: String, share: ((String,String)->Unit)?) {
                     }
                 } catch (e: kotlinx.coroutines.CancellationException) { throw e }
                 catch (e: Exception) {
-                    if (e.message == "HTTP 401") {
-                        rejected = true
+                    if (e is MusicShare.Failure) {
+                        failure = e
                         choose = true
                         return@launch
                     }
@@ -110,22 +110,22 @@ fun TogetherMusicPanel(owner: String, share: ((String,String)->Unit)?) {
         Unit
     })) { expanded = false }
     if (choose && active) AlertDialog(
-        onDismissRequest = { choose = false; rejected = false },
-        title = { Text(if (rejected) "星辰 401 · 验证未通过" else "选择音乐分析用的星辰配置") },
+        onDismissRequest = { choose = false; failure = null },
+        title = { Text(failure?.let { "星辰 · HTTP ${it.status}" } ?: "选择音乐分析用的星辰配置") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text(if (rejected) "使用的是「${selected?.name}」。请在供应商设置检查密钥是否有效，或改选其他星辰配置。" else "请选择之前测试 Gemini 成功的配置。")
+                Text(failure?.let { "配置：${selected?.name}\n${it.reason}。未自动重试。" } ?: "请选择之前测试 Gemini 成功的配置。")
                 Text("只发给星辰 3.8 Flash。选择后再点分享，不会自动重试。")
                 options.forEachIndexed { i, p ->
                     TextButton(onClick = {
                         choice = p.id.toString()
                         prefs.edit().putString("provider",choice).apply()
-                        choose = false; rejected = false
+                        choose = false; failure = null
                     }) { Text("${i+1}. ${p.name}" + if (p == selected) "（当前）" else "") }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { choose = false; rejected = false }) { Text("关闭") } }
+        confirmButton = { TextButton(onClick = { choose = false; failure = null }) { Text("关闭") } }
     )
 }
 

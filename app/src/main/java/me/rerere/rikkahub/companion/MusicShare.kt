@@ -21,6 +21,25 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 internal object MusicShare {
+    class Failure(val status: Int, val reason: String) : Exception("HTTP $status")
+    // Only expose local labels; upstream messages can contain credentials or echoed input.
+    private fun failure(r: okhttp3.Response): Failure {
+        val text = runCatching { r.peekBody(8192L).string().lowercase() }.getOrDefault("")
+        fun mentions(vararg terms: String) = terms.any { text.contains(it) }
+        val reason = when {
+            r.code == 401 -> "身份验证未通过，请检查所选配置"
+            mentions("no available channel", "no channels available", "无可用渠道", "没有可用渠道", "无可用的渠道") -> "当前分组没有可用的模型渠道"
+            mentions("model_not_found", "model not found", "模型不存在") -> "当前配置找不到该模型"
+            mentions("insufficient_quota", "余额不足", "额度不足") -> "额度不足"
+            mentions("unsupported audio", "不支持音频") -> "渠道不支持音频输入"
+            mentions("overloaded", "过载", "at capacity") -> "服务过载"
+            r.code == 429 || mentions("rate limit", "频率限制") -> "请求受限"
+            mentions("timeout", "timed out", "超时") -> "上游超时"
+            r.code == 503 -> "服务暂不可用，未识别出更具体的原因"
+            else -> "请求未成功，原因未确认"
+        }
+        return Failure(r.code, reason)
+    }
     private const val model = "gemini-3.8-flash"
     private val lock = Mutex()
     private val client by lazy { OkHttpClient.Builder().retryOnConnectionFailure(false)
@@ -55,7 +74,7 @@ internal object MusicShare {
             val request = Request.Builder().url("https://api1.apistar.com.cn/v1beta/models/$model:generateContent")
                 .header("x-goog-api-key",me.rerere.ai.util.KeyRoulette.default().next(provider.apiKey,provider.id.toString())).post(body.toString().toRequestBody("application/json".toMediaType())).build()
             val result = client.newCall(request).execute().use { r ->
-                check(r.isSuccessful) { "HTTP ${r.code}" }
+                if (!r.isSuccessful) throw failure(r)
                 val a = JSONObject(r.peekBody(65536).string()).getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts")
                 (0 until a.length()).map { a.getJSONObject(it) }.filterNot { it.optBoolean("thought") }.joinToString("") { it.optString("text") }.trim().take(220)
             }
