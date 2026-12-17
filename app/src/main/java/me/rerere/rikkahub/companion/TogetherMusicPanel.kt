@@ -68,16 +68,24 @@ fun TogetherMusicPanel(owner: String, share: ((String,String)->Unit)?) {
     }
     val scope = rememberCoroutineScope()
     val providers = me.rerere.rikkahub.ui.context.LocalSettings.current.providers
+    val options = remember(providers) { MusicShare.candidates(providers) }
+    val prefs = remember { context.getSharedPreferences("music_share_choice",0) }
+    var choice by remember { mutableStateOf(prefs.getString("provider", null)) }
+    val selected = options.firstOrNull { it.id.toString() == choice } ?: options.singleOrNull()
+    var choose by remember { mutableStateOf(false) }
+    var rejected by remember { mutableStateOf(false) }
     val currentShare by rememberUpdatedState(share)
     var busy by remember { mutableStateOf(false) }
     if (expanded && active) MusicCard(state, busy, if (share == null) null else ({
         val session = TogetherMusic.session
         val tapped = TogetherMusic.state.value
-        if (!busy) {
+        if (selected == null && options.size > 1) {
+            choose = true
+        } else if (!busy) {
             busy = true
             scope.launch {
                 try {
-                    val (label,id) = MusicShare.share(context.applicationContext,tapped,providers)
+                    val (label,id) = MusicShare.share(context.applicationContext,tapped,selected)
                     if (TogetherMusic.session == session && TogetherMusic.owner == owner && TogetherMusic.state.value.enabled) {
                         val send = currentShare
                         if (send != null) { send(label,id); expanded = false }
@@ -85,6 +93,11 @@ fun TogetherMusicPanel(owner: String, share: ((String,String)->Unit)?) {
                     }
                 } catch (e: kotlinx.coroutines.CancellationException) { throw e }
                 catch (e: Exception) {
+                    if (e.message == "HTTP 401") {
+                        rejected = true
+                        choose = true
+                        return@launch
+                    }
                     val msg = when {
                         e.message == "provider" -> "未找到已启用的星辰供应商"
                         e.message.orEmpty().matches(Regex("HTTP [0-9]{3}")) -> "星辰 ${e.message}，未自动重试"
@@ -96,6 +109,24 @@ fun TogetherMusicPanel(owner: String, share: ((String,String)->Unit)?) {
         }
         Unit
     })) { expanded = false }
+    if (choose && active) AlertDialog(
+        onDismissRequest = { choose = false; rejected = false },
+        title = { Text(if (rejected) "星辰 401 · 验证未通过" else "选择音乐分析用的星辰配置") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(if (rejected) "使用的是「${selected?.name}」。请在供应商设置检查密钥是否有效，或改选其他星辰配置。" else "请选择之前测试 Gemini 成功的配置。")
+                Text("只发给星辰 3.8 Flash。选择后再点分享，不会自动重试。")
+                options.forEachIndexed { i, p ->
+                    TextButton(onClick = {
+                        choice = p.id.toString()
+                        prefs.edit().putString("provider",choice).apply()
+                        choose = false; rejected = false
+                    }) { Text("${i+1}. ${p.name}" + if (p == selected) "（当前）" else "") }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { choose = false; rejected = false }) { Text("关闭") } }
+    )
 }
 
 @Composable
