@@ -244,7 +244,7 @@ fun BearHood(name: String, avatar: Avatar, size: Float, mine: Boolean, loading: 
 @Composable
 fun Modifier.bearBubble(mine: Boolean, fill: Color, radius: Dp): Modifier {
     return this
-        .padding(top = if (mine) 9.dp else 14.dp)
+        .padding(top = if (mine) 4.dp else 14.dp)
         .drawWithContent {
             val sh = 3.dp.toPx()
             val bh = size.height - sh
@@ -252,9 +252,14 @@ fun Modifier.bearBubble(mine: Boolean, fill: Color, radius: Dp): Modifier {
             val r = radius.toPx()
             val cr = CornerRadius(r)
             if (mine) {
-                val er = 8.dp.toPx()
-                bearEar(Offset(r + er * 0.3f, 1.dp.toPx()), er, BearCaramel, Color(0xFFF2C9C4))
-                bearEar(Offset(size.width - r - er * 0.3f, 1.dp.toPx()), er, BearCaramel, Color(0xFFF2C9C4))
+                // 耳根藏在两侧圆角后面，沿对角线露出一圈粉色内耳。
+                val corner = minOf(r, bh / 2f, size.width / 2f)
+                val er = minOf(6.6.dp.toPx(), corner * .42f)
+                val x = corner * .293f
+                val y = x + er * .12f
+                for (cx in listOf(x, size.width - x)) {
+                    bearEar(Offset(cx, y), er, BearCream, Color(0xFFF2C9C4))
+                }
             }
             // 厚度：整块底板往下垫一层深燕麦，画在为它留出的 sh 空间里
             drawRoundRect(BearOatDeep, Offset(0f, sh), bs, cr)
@@ -606,7 +611,7 @@ fun BearTopBar(
     val ink = skinColor(top.text) ?: BearInk
     val sub = skinColor(top.subText) ?: BearSub
     val handle = top.handle?.takeUnless { it.isBlank() || it == "Butter Bear" } ?: "Baked for Aoi"
-    Box(Modifier.fillMaxWidth().background(BearCream).drawBehind {
+    Box(Modifier.fillMaxWidth().drawBehind {
         // 与下方遮阳篷共用 20 格条纹，系统栏只铺底，不移动按钮。
         val width = minOf(size.width,460.dp.toPx())
         val left = (size.width-width)/2f
@@ -631,12 +636,6 @@ fun BearTopBar(
                         drawArc(BearCaramel,0f,180f,false,Offset(x,0f),Size(18f,18f),style=Stroke(.55f))
                         drawArc(BearMilk,4f,172f,false,Offset(x+2,2f),Size(14f,14f),style=Stroke(.65f,pathEffect=PathEffect.dashPathEffect(floatArrayOf(2f,1.6f))))
                     }
-                    for (earX in listOf(105f, 255f)) {
-                        val ear = Offset(earX, 46f)
-                        drawCircle(BearOatDeep, 7.6f, ear)
-                        drawCircle(BearLine, 7.6f, ear, style = Stroke(.85f))
-                        drawCircle(BearCream, 4.7f, ear)
-                    }
                     maple(6f,40f,74f,34f,8f); maple(100f,43f,160f,46f,11f); maple(280f,40f,74f,34f,8f)
                     for (x in listOf(18f,342f)) checkBow(Offset(x,32f),16f)
                     for (x in listOf(90f,270f)) {
@@ -655,11 +654,16 @@ fun BearTopBar(
                     for (x in listOf(43f,317f)) bearPaw(Offset(x,83f),4f,BearCaramel)
                     for (y in listOf(54f,58f,62f)) drawLine(ink,Offset(21f,y),Offset(31f,y),1.35f)
                     drawLine(ink,Offset(291f,58f),Offset(301f,58f),1.35f); drawLine(ink,Offset(296f,53f),Offset(296f,63f),1.35f)
-                    drawLine(BearCaramel,Offset(0f,96f),Offset(360f,96f),.6f,pathEffect=PathEffect.dashPathEffect(floatArrayOf(3f,3f)))
-                    drawLine(BearOatDeep,Offset(0f,99f),Offset(360f,99f),1f)
                 }
             }
             Box(Modifier.offset(unit*100f,14.dp).size(unit*160f,55.dp).clickable(onClickLabel=assistantName,onClick=onClickAvatar),contentAlignment=Alignment.TopCenter) {
+                AsyncImage(model=BEAR_IMG+"head.png", contentDescription=null,modifier=Modifier.padding(top=3.dp).size(30.dp))
+                Canvas(Modifier.padding(top=24.dp).size(48.dp,12.dp)) {
+                    for (x in listOf(7.dp.toPx(),41.dp.toPx())) {
+                        val c = Offset(x,6.dp.toPx()); drawCircle(BearCaramel,5.dp.toPx(),c); drawCircle(ink,5.dp.toPx(),c,style=Stroke(.65.dp.toPx()))
+                        for (i in -1..1) drawLine(ink,c+Offset(i*2.dp.toPx(),2.dp.toPx()),c+Offset(i*2.dp.toPx(),4.dp.toPx()),.55.dp.toPx())
+                    }
+                }
                 WoodLetters("阿辞今天烤了什么？",14.5f*k,Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(17.dp))
             }
             Box(Modifier.offset(unit*100f,69.dp).size(unit*160f,20.dp).clickable(onClick=onMcp),contentAlignment=Alignment.Center) {
