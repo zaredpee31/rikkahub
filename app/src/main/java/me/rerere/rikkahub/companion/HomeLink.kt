@@ -209,6 +209,13 @@ object HomeLink {
             buildJsonObject {
                 put("conversation_id", conv.id.toString())
                 put("plates", plates)
+                // Only the pinned Aci profile, never a rendered prompt or chat history.
+                if (plates.contains("顾辞") && plates.contains("小葵") && assistant.systemPrompt.contains("阿辞")) {
+                    put("identity_v1", buildJsonObject {
+                        put("assistant", assistant.id.toString())
+                        put("persona", assistant.systemPrompt)
+                    })
+                }
                 put("busy", busy)
                 if (lastUser != null) put("last_user_at", lastUser)
                 put("recent", buildJsonArray {
