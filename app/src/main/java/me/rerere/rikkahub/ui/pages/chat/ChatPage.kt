@@ -93,6 +93,7 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
@@ -380,11 +381,41 @@ private fun ChatPageContent(
     var showPillSheet by remember { mutableStateOf(false) }
     // 直接发一条文字消息：表情包 [崽崽:名]、骰子 [骰子:n]、语音 [语音:秒]文字；
     // 语音消息用 metadata 把录音文件路径挂到 Text part 上，骰子/表情不传
+    val latestMusicChat by androidx.compose.runtime.rememberUpdatedState(conversation)
+    var musicScrollJob by remember { mutableStateOf<Job?>(null) }
     fun sendSpecialText(text: String, metadata: JsonObject? = null) {
         if (currentChatModel == null) {
             toaster.show("请先选择模型", type = ToastType.Error)
         } else {
+            val shareId = metadata?.get("musicShareId")
+            val before = latestMusicChat
             vm.handleMessageSend(listOf(UIMessagePart.Text(text = text, metadata = metadata)))
+            if (shareId != null) {
+                // Wait for the actual new share and layout, not a captured item count.
+                musicScrollJob?.cancel()
+                musicScrollJob = scope.launch {
+                    kotlinx.coroutines.withTimeoutOrNull(8000L) {
+                        androidx.compose.runtime.snapshotFlow {
+                            val chat = latestMusicChat
+                            if (chat.id != before.id) return@snapshotFlow -1
+                            val index = chat.messageNodes.indexOfLast { node ->
+                                node.currentMessage.parts.any { part ->
+                                    part is UIMessagePart.Text && part.metadata?.get("musicShareId") == shareId
+                                }
+                            }
+                            if (index < 0 || before.messageNodes.any { it.id == chat.messageNodes[index].id }) null
+                            else index.takeIf { chatListState.layoutInfo.totalItemsCount > it }
+                        }.first { it != null }?.let { index ->
+                            if (index >= 0) {
+                                androidx.compose.runtime.withFrameNanos { }
+                                val last = chatListState.layoutInfo.totalItemsCount - 1
+                                if (latestMusicChat.id == before.id && last >= index) chatListState.scrollToItem(last)
+                            }
+                        }
+                    }
+                }
+                return
+            }
             scope.launch {
                 delay(100.milliseconds)
                 chatListState.requestScrollToItem(conversation.currentMessages.size + 5)

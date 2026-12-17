@@ -244,6 +244,8 @@ fun BearHood(name: String, avatar: Avatar, size: Float, mine: Boolean, loading: 
 @Composable
 fun Modifier.bearBubble(mine: Boolean, fill: Color, radius: Dp): Modifier {
     return this
+        // Reserve space outside the corner for both the ear and its outline.
+        .padding(horizontal = if (mine) 3.dp else 0.dp)
         .padding(top = if (mine) 4.dp else 14.dp)
         .drawWithContent {
             val sh = 3.dp.toPx()
@@ -659,7 +661,7 @@ fun BearTopBar(
             Box(Modifier.offset(unit*100f,14.dp).size(unit*160f,55.dp).clickable(onClickLabel=assistantName,onClick=onClickAvatar),contentAlignment=Alignment.TopCenter) {
                 AsyncImage(model=BEAR_IMG+"head.png", contentDescription=null,modifier=Modifier.padding(top=3.dp).size(30.dp))
                 Canvas(Modifier.padding(top=24.dp).size(48.dp,12.dp)) {
-                    for (x in listOf(7.dp.toPx(),41.dp.toPx())) {
+                    for (x in listOf(12.dp.toPx(),36.dp.toPx())) {
                         val c = Offset(x,6.dp.toPx()); drawCircle(BearCaramel,5.dp.toPx(),c); drawCircle(ink,5.dp.toPx(),c,style=Stroke(.65.dp.toPx()))
                         for (i in -1..1) drawLine(ink,c+Offset(i*2.dp.toPx(),2.dp.toPx()),c+Offset(i*2.dp.toPx(),4.dp.toPx()),.55.dp.toPx())
                     }
