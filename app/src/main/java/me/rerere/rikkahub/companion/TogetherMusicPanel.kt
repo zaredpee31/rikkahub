@@ -67,25 +67,16 @@ fun TogetherMusicPanel(owner: String, share: ((String,String)->Unit)?) {
         }
     }
     val scope = rememberCoroutineScope()
-    val providers = me.rerere.rikkahub.ui.context.LocalSettings.current.providers
-    val options = remember(providers) { MusicShare.candidates(providers) }
-    val prefs = remember { context.getSharedPreferences("music_share_choice",0) }
-    var choice by remember { mutableStateOf(prefs.getString("provider", null)) }
-    val selected = options.firstOrNull { it.id.toString() == choice } ?: options.singleOrNull()
-    var choose by remember { mutableStateOf(false) }
-    var failure by remember { mutableStateOf<MusicShare.Failure?>(null) }
     val currentShare by rememberUpdatedState(share)
     var busy by remember { mutableStateOf(false) }
     if (expanded && active) MusicCard(state, busy, if (share == null) null else ({
         val session = TogetherMusic.session
         val tapped = TogetherMusic.state.value
-        if (selected == null && options.size > 1) {
-            choose = true
-        } else if (!busy) {
+        if (!busy) {
             busy = true
             scope.launch {
                 try {
-                    val (label,id) = MusicShare.share(context.applicationContext,tapped,selected)
+                    val (label,id) = MusicShare.share(context.applicationContext,tapped)
                     if (TogetherMusic.session == session && TogetherMusic.owner == owner && TogetherMusic.state.value.enabled) {
                         val send = currentShare
                         if (send != null) { send(label,id); expanded = false }
@@ -93,14 +84,10 @@ fun TogetherMusicPanel(owner: String, share: ((String,String)->Unit)?) {
                     }
                 } catch (e: kotlinx.coroutines.CancellationException) { throw e }
                 catch (e: Exception) {
-                    if (e is MusicShare.Failure) {
-                        failure = e
-                        choose = true
-                        return@launch
-                    }
                     val msg = when {
-                        e.message == "provider" -> "未找到已启用的星辰供应商"
-                        e.message.orEmpty().matches(Regex("HTTP [0-9]{3}")) -> "星辰 ${e.message}，未自动重试"
+                        e is MusicShare.Failure -> "${e.reason}（${e.status}），未自动重试"
+                        e.message == "home" -> "未连接到家里的服务"
+                        e is java.io.InterruptedIOException -> "等待分析超时，未自动重试"
                         else -> "片段读取或分析失败，未分享"
                     }
                     android.widget.Toast.makeText(context,msg,android.widget.Toast.LENGTH_LONG).show()
@@ -109,24 +96,7 @@ fun TogetherMusicPanel(owner: String, share: ((String,String)->Unit)?) {
         }
         Unit
     })) { expanded = false }
-    if (choose && active) AlertDialog(
-        onDismissRequest = { choose = false; failure = null },
-        title = { Text(failure?.let { "星辰 · HTTP ${it.status}" } ?: "选择音乐分析用的星辰配置") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text(failure?.let { "配置：${selected?.name}\n${it.reason}。未自动重试。" } ?: "请选择之前测试 Gemini 成功的配置。")
-                Text("只发给星辰 3.8 Flash。选择后再点分享，不会自动重试。")
-                options.forEachIndexed { i, p ->
-                    TextButton(onClick = {
-                        choice = p.id.toString()
-                        prefs.edit().putString("provider",choice).apply()
-                        choose = false; failure = null
-                    }) { Text("${i+1}. ${p.name}" + if (p == selected) "（当前）" else "") }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = { choose = false; failure = null }) { Text("关闭") } }
-    )
+
 }
 
 @Composable
