@@ -69,26 +69,28 @@ fun TogetherMusicPanel(owner: String, share: ((String,String)->Unit)?) {
     val scope = rememberCoroutineScope()
     val currentShare by rememberUpdatedState(share)
     var busy by remember { mutableStateOf(false) }
-    if (expanded && active) MusicCard(state, busy, if (share == null) null else ({
+    if (expanded && active) MusicCard(state, busy, if (share == null) null else ({ full: Boolean ->
         val session = TogetherMusic.session
         val tapped = TogetherMusic.state.value
         if (!busy) {
             busy = true
             scope.launch {
                 try {
-                    val (label,id) = MusicShare.share(context.applicationContext,tapped)
+                    val (label,id) = MusicShare.share(context.applicationContext,tapped,full)
                     if (TogetherMusic.session == session && TogetherMusic.owner == owner && TogetherMusic.state.value.enabled) {
                         val send = currentShare
                         if (send != null) { send(label,id); expanded = false }
-                        else android.widget.Toast.makeText(context,"片段已缓存，等回复结束再分享",android.widget.Toast.LENGTH_SHORT).show()
+                        else android.widget.Toast.makeText(context,"分析已缓存，等回复结束再分享",android.widget.Toast.LENGTH_SHORT).show()
                     }
                 } catch (e: kotlinx.coroutines.CancellationException) { throw e }
                 catch (e: Exception) {
                     val msg = when {
                         e is MusicShare.Failure -> "${e.reason}（${e.status}），未自动重试"
+                        e.message == "duration" -> "整首支持 2 秒到 6 分钟，长按可分享片段"
+                        e.message == "short" -> "未读取到整首，未分享"
                         e.message == "home" -> "未连接到家里的服务"
                         e is java.io.InterruptedIOException -> "等待分析超时，未自动重试"
-                        else -> "片段读取或分析失败，未分享"
+                        else -> "音频读取或分析失败，未分享"
                     }
                     android.widget.Toast.makeText(context,msg,android.widget.Toast.LENGTH_LONG).show()
                 } finally { busy = false }
@@ -114,8 +116,9 @@ private val mist = Color(0xFFF4F4F7)
 private val muted = Color(0xFF73737A)
 private fun stamp(ms: Int) = "${ms / 60000}:${(ms / 1000 % 60).toString().padStart(2, '0')}"
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun MusicCard(s: TogetherState, busy: Boolean, share: (() -> Unit)?, dismiss: () -> Unit) {
+private fun MusicCard(s: TogetherState, busy: Boolean, share: ((Boolean) -> Unit)?, dismiss: () -> Unit) {
     var library by remember { mutableStateOf(false) }
     fun back() { if (library) library = false else dismiss() }
     Dialog(onDismissRequest = { back() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -159,7 +162,7 @@ private fun MusicCard(s: TogetherState, busy: Boolean, share: (() -> Unit)?, dis
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                             val ready = share != null && !busy && !s.loading && s.song != null && s.duration > 0
-                            Text(if (busy) "分析中…" else "分享给阿辞 · 15秒", Modifier.clickable(enabled = ready) { share?.invoke() }.padding(7.dp), color = if (ready) coal else muted, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            Text(if (busy) "分析中…" else "分享整首 · 长按发片段", Modifier.combinedClickable(enabled = ready, onLongClickLabel = "分享15秒片段", onLongClick = { share?.invoke(false) }, onClick = { share?.invoke(true) }).padding(7.dp), color = if (ready) coal else muted, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                             Text("结束一起听", Modifier.clickable { TogetherMusic.close(); dismiss() }.padding(7.dp), color = muted, fontSize = 11.sp)
                         }
                     }
