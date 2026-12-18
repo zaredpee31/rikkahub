@@ -65,9 +65,19 @@ private suspend fun uploadPrivate(root: String, path: String, target: String, ov
     val name = overrideName ?: segments.last()
     if (name.isBlank() || name in listOf(".","..") || name.any { it == '/' || it == '\\' || it.isISOControl() }) return uploadError("文件名无效")
     if (!target.matches(Regex("[A-Za-z0-9_-]{1,48}"))) return uploadError("目标必须是预设名")
-    val base = getKoin().get<WorkspaceManager>().filesDir(root).absoluteFile
-    val file = File(base, segments.joinToString("/"))
-    if (base.canonicalFile != base || file.canonicalFile != file || !file.isFile) return uploadError("文件不存在、含链接或不是普通文件")
+    // Resolve Android's trusted app data prefix first (e.g. /data/user/0 vs /data/data).
+    // Reject symlinks in the workspace tree, not aliases above that boundary.
+    val manager = getKoin().get<WorkspaceManager>()
+    val workspace = manager.workspaceDir(root).absoluteFile
+    val appFiles = requireNotNull(workspace.parentFile?.parentFile).canonicalFile
+    val dirs = listOf(requireNotNull(workspace.parentFile).name, workspace.name, manager.filesDir(root).name)
+    var file = appFiles
+    for (part in dirs + segments) {
+        file = File(file,part)
+        if (OsConstants.S_ISLNK(Os.lstat(file.path).st_mode)) return uploadError("不允许工作区内的符号链接")
+    }
+    if (file.canonicalFile != file) return uploadError("工作区文件实际路径不一致")
+    if (!file.isFile) return uploadError("不是普通文件")
     val (home,auth) = try { HomeLink.connection() } catch (e: CancellationException) { throw e }
         catch (_: Exception) { return uploadError("HomeLink 未连接") }
     if (!home.startsWith("https://")) return uploadError("必须使用 HTTPS")
@@ -75,7 +85,11 @@ private suspend fun uploadPrivate(root: String, path: String, target: String, ov
     val dup = try { ParcelFileDescriptor.dup(fd) } finally { Os.close(fd) }
     return ParcelFileDescriptor.AutoCloseInputStream(dup).use { input ->
         val info = Os.fstat(input.fd)
-        if (!OsConstants.S_ISREG(info.st_mode) || info.st_nlink.toLong() != 1L || Os.readlink("/proc/self/fd/${dup.fd}") != file.path) return@use uploadError("拒绝链接或已变动的文件")
+        if (!OsConstants.S_ISREG(info.st_mode) || info.st_nlink.toLong() != 1L) return@use uploadError("拒绝特殊文件或硬链接")
+        val opened = File(Os.readlink("/proc/self/fd/${dup.fd}"))
+        if (opened.canonicalFile != file || file.canonicalFile != file) return@use uploadError("文件打开后路径发生变化")
+        val current = Os.lstat(file.path)
+        if (current.st_dev != info.st_dev || current.st_ino != info.st_ino) return@use uploadError("文件已被替换")
         val size = info.st_size
         val digest = MessageDigest.getInstance("SHA-256")
         val buf = ByteArray(65536)
