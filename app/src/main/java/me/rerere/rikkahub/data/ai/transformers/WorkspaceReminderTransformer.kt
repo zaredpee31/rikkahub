@@ -211,6 +211,7 @@ private fun buildWorkspacePrompt(
     appendShellLine(shell)
     appendLine("- Available tools:")
     appendLine("  - `workspace_read_file`: read file contents.")
+    appendLine("  - `workspace_upload`: private binary upload from /workspace/ to home (inbox, assets, xhs). Never publishes.")
     appendLine(
         "  - `workspace_write_file` / `workspace_edit_file`: create files, or make precise edits to existing files."
     )

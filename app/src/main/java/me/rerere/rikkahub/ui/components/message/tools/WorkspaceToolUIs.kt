@@ -479,3 +479,16 @@ private fun languageOf(path: String?): String = when (
     "gradle" -> "groovy"
     else -> "plaintext"
 }
+
+object UploadFileToolUI : ToolUIRenderer {
+    override val toolName = "workspace_upload"
+    override fun icon(context: ToolUIContext): ImageVector = HugeIcons.FileView
+    @Composable
+    override fun title(context: ToolUIContext): String =
+        "上传到家 · ${context.arguments.getStringContent("target") ?: "inbox"} · ${context.arguments.getStringContent("path").orEmpty()}"
+    override fun hasSummary(context: ToolUIContext) = !context.loading
+    @Composable
+    override fun Summary(context: ToolUIContext) {
+        Text(context.content.getStringContent("server_path") ?: context.content.getStringContent("error") ?: "查看上传详情")
+    }
+}
