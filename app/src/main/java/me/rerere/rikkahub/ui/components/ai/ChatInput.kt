@@ -493,7 +493,7 @@ fun ChatInput(
                                         asr.state.first { it.recordingPath != null || it.status == ASRStatus.Idle }
                                     }?.recordingPath
                                     val voiceMetadata = recordingPath?.let { buildJsonObject { put("voice_file", it) } }
-                                    // 照 ears 原作：松手后把整段录音发给耳朵（/api/listen），字和语气一起拿回来，不再上传硅基
+                                    // 照 ears 原作：松手后把整段录音发给耳朵（/api/listen），只取转写文字，不再上传硅基
                                     val earsSetting = (settings.getSelectedASRProvider() as? ASRProviderSetting.SiliconFlow)
                                         ?.takeIf { it.earsUrl.isNotBlank() && it.earsKey.isNotBlank() }
                                     withTimeoutOrNull(20_000) {
@@ -512,7 +512,7 @@ fun ChatInput(
                                     when {
                                         err != null -> toaster.show(err, type = ToastType.Error)
                                         ears is EarsResult.Heard -> onSendSpecial(
-                                            "[语音:$secs]${ears.text}${ears.suffix}",
+                                            "[语音:$secs]${ears.text}",
                                             voiceMetadata,
                                         )
                                         ears is EarsResult.Failed -> toaster.show(ears.message)
@@ -1138,9 +1138,9 @@ private fun FullScreenEditor(
     }
 }
 
-// ears /api/listen 的结果：Heard 有字，suffix 照原作复制按钮拼好的语气尾巴；Failed 是要弹给她的话
+// ears /api/listen 的结果：Heard 有字；Failed 是要弹给她的话
 private sealed interface EarsResult {
-    data class Heard(val text: String, val suffix: String) : EarsResult
+    data class Heard(val text: String) : EarsResult
     data class Failed(val message: String) : EarsResult
 }
 
@@ -1180,22 +1180,10 @@ private suspend fun listenEars(
                     return@use EarsResult.Failed("网络出错，再试一次")
                 }
                 val text = json.optString("text", "").trim()
-                val emotion = json.optString("emotion", "").trim()
                 val hint = json.optString("hint", "").trim()
                 // 不是她的声音时耳朵不转字，只回一句 hint
                 if (text.isEmpty()) return@use EarsResult.Failed(hint.ifEmpty { "没听清，再说一次" })
-                // relative 每项拼成「键值」，用「、」连起来；没有 relative 就是 null
-                val relative = json.optJSONObject("relative")?.let { rel ->
-                    rel.keys().asSequence().map { key -> key + rel.optString(key, "") }
-                        .joinToString("、")
-                        .takeIf { it.isNotEmpty() }
-                }
-                val parts = buildList {
-                    add("语气：$emotion")
-                    if (hint.isNotEmpty()) add(hint)
-                    if (relative != null) add("和平时比$relative")
-                }
-                EarsResult.Heard(text = text, suffix = "（${parts.joinToString("，")}）")
+                EarsResult.Heard(text = text)
             }
             result
         } catch (e: CancellationException) {
