@@ -52,7 +52,9 @@ object HomeLink {
     private const val KEEPALIVE_MS = 30 * 60_000L
     private val client = OkHttpClient.Builder().callTimeout(30, TimeUnit.SECONDS).build()
     private val mutex = Mutex()
-    private var builtAt = 0L
+    @Volatile private var builtAt = 0L
+    private var observedTurn = ""
+    private var observedBusy = false
     private var uploadedAt = 0L
     private var uploadedHash: String? = null
 
@@ -120,7 +122,11 @@ object HomeLink {
         try {
             val link = connection()
             var upErr: String? = null
-            if (System.currentTimeMillis() - builtAt >= BUILD_EVERY_MS) {
+            val pin = PinnedWake.pinnedId()
+            val latest = pin?.let { GlobalContext.get().get<ChatService>().getConversation(it) }
+            val ver = if(latest==null) "" else PinnedWake.version(latest,GlobalContext.get().get<SettingsStore>().awaitLoaded())
+            val generating=pin!=null && GlobalContext.get().get<ChatService>().getConversationJobs().first()[pin]?.isActive==true
+            if (ver!=observedTurn || generating!=observedBusy || System.currentTimeMillis() - builtAt >= BUILD_EVERY_MS) {
                 try { upload(c, link) } catch (e: CancellationException) { throw e } catch (e: Exception) {
                     upErr = e.message ?: e::class.simpleName
                 }
@@ -201,6 +207,7 @@ object HomeLink {
             val providerJson = providerJson(provider, model?.modelId, headers)
             buildJsonObject {
                 put("conversation_id", conv.id.toString())
+                put("wake_turn",PinnedWake.version(conv,settings))
                 put("plates", plates)
                 // Only the pinned Aci profile, never a rendered prompt or chat history.
                 if (plates.contains("顾辞") && plates.contains("小葵") && assistant.systemPrompt.contains("阿辞")) {
@@ -225,6 +232,8 @@ object HomeLink {
         val now = System.currentTimeMillis()
         if (digest == uploadedHash && now - uploadedAt < KEEPALIVE_MS) return
         request(link, "sync", payload)
+        observedBusy=(payload["busy"] as? JsonPrimitive)?.content=="true"
+        observedTurn=(payload["wake_turn"] as? JsonPrimitive)?.content.orEmpty()
         uploadedHash = digest
         uploadedAt = now
     }
@@ -246,6 +255,7 @@ object HomeLink {
     private suspend fun pull(c: Context, link: Pair<String, String>) {
         val pullResult = request(link, "messages")
         (pullResult["pocket"] as? kotlinx.serialization.json.JsonObject)?.let { PocketBadge.sync(it) }
+        (pullResult["wake"] as? JsonObject)?.let { PinnedWake.accept(c,it) }
         val list = pullResult["messages"]?.jsonArray.orEmpty()
         if (list.isEmpty()) return
         val koin = GlobalContext.get()
@@ -259,14 +269,19 @@ object HomeLink {
             val convId = m["conversation"]?.jsonPrimitive?.content?.let { runCatching { Uuid.parse(it) }.getOrNull() }
             val msgId = runCatching { Uuid.parse(id) }.getOrNull()
             if (convId == null || msgId == null || text.isBlank()) { ack += id; continue }
-            // 这个会话正在生成回复，插进去会打乱它，下一分钟再放
-            if (chat.getConversationJobs().first()[convId]?.isActive == true) continue
+            val expected=(m["wake_turn"] as? JsonPrimitive)?.contentOrNull
+            val until=(m["until"] as? JsonPrimitive)?.contentOrNull?.toLongOrNull() ?: 0L
+            if(expected!=null && (System.currentTimeMillis()/1000>=until || PinnedWake.pinnedId()!=convId)) {
+                ack+=id;continue
+            }
+            // Non-wake notices (phone summaries etc.) keep the old queue behaviour.
+            if (chat.getConversationJobs().first()[convId]?.isActive == true) { if(expected!=null)ack+=id;continue }
             val conv = chat.getConversation(convId)
             if (conv == null) { ack += id; continue }
             val model = settings.getChatModelOf(conv)
             // 小气泡（通话摘要、出去逛的记录）：折叠显示，不弹通知
             val note = m["note"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
-            val inserted = chat.receiveHomeMessage(convId, UIMessage.assistant(text).copy(id = msgId, modelId = model?.id, homeNote = note))
+            val inserted = chat.receiveHomeMessage(convId, UIMessage.assistant(text).copy(id = msgId, modelId = model?.id, homeNote = note), expected,until)
             if (inserted && note == null) HomeNotify.message(c, convId, settings.getAssistantOf(conv).name.ifBlank { "阿辞" }, text)
             ack += id
         }

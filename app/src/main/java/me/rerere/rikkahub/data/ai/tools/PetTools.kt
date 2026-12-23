@@ -436,3 +436,49 @@ fun createPetTools(context: Context): List<Tool> {
     )
     return listOf(tool)
 }
+
+/** Same save and actor as chat; the compare and the action share the page's monitor. */
+internal class WakePet(private val app:Context) {
+    private var snapshot:String?=null
+    private var calls=0
+    private var fed=false
+    private var changed=false
+    private val info=setOf("看看","状态","打开","帮助","商店","地图","菜市场","冰箱","菜谱","成绩单","朋友","朋友们")
+    private fun mark():String {
+        val s=JSONObject(PetGame.stateJson(app))
+        return listOf("log","bag","fridge","sick","sleeping","out").joinToString("|"){s.opt(it).toString()}
+    }
+    fun run(input:JsonElement): List<UIMessagePart> = synchronized(PetGame) {
+        val cmds=petCommandsOf(input)
+        require(++calls<=PET_MAX_CALLS && cmds.size in 1..PET_MAX_COMMANDS)
+        val result=StringBuilder()
+        val hadView=snapshot!=null
+        for(raw in cmds){
+            val op=raw.trim().split(Regex("\\s+"),limit=2).first()
+            val write=op !in info
+            if(write){
+                check(hadView && snapshot!=null && snapshot==mark())
+                if(op in setOf("喂","喂食","做饭")) {
+                    val live=JSONObject(PetGame.stateJson(app))
+                    val log=live.optJSONArray("log")
+                    val latest=log?.let { it.optJSONObject(it.length()-1) }
+                    if(latest!=null && latest.optString("who")==PetGame.MOM &&
+                        System.currentTimeMillis()-latest.optLong("t") in 0L..120_000L && live.optDouble("hunger")>15.0)error("recent care")
+                }
+                check(op in setOf("找朋友","买菜","做饭","喂","喂食","洗澡","陪玩","玩","摸摸","抱抱","睡觉","起床","买","出门","去","叫回来","上学","送上学","接放学","接","写作业","家长会","开家长会","运动会","看运动会","改名"))
+                if(op in setOf("喂","喂食","做饭"))check(!fed)
+            }
+            val reply=petRun(app,raw);check(!reply.startsWith(PET_FAIL))
+            if(write) changed=true
+            if(op in setOf("喂","喂食","做饭"))fed=true
+            if(write || op in setOf("看看","状态","打开"))snapshot=mark()
+            result.append(raw).append('：').appendLine(reply)
+        }
+        listOf(UIMessagePart.Text(result.toString()))
+    }
+    fun permits(text:String):Boolean {
+        if(!fed && Regex("喂|给(?:它|崽崽|小螃蟹).{0,8}(?:煮|做饭|做了|弄吃)|崽崽.{0,8}吃饱").containsMatchIn(text))return false
+        if(!changed && Regex("(?:我|爸爸).{0,12}(?:崽崽|它|小螃蟹).{0,8}(?:洗澡|陪玩|哄睡|做饭|放学|作业)").containsMatchIn(text))return false
+        return true
+    }
+}
