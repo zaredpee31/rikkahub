@@ -483,7 +483,12 @@ private fun ChatPageContent(
                     },
                     onUpdateTitle = {
                         vm.updateTitle(it)
-                    }
+                    },
+                    musiShare = if (LocalChatSkin.current?.topBar?.layout != "musi" ||
+                        loadingJob != null || currentChatModel == null || inputState.isEditing()) null
+                    else { label, id ->
+                        sendSpecialText(label, JsonObject(mapOf("musicShareId" to kotlinx.serialization.json.JsonPrimitive(id))))
+                    },
                 )
             },
             bottomBar = {
@@ -767,7 +772,8 @@ private fun TopBar(
     onUpdateAssistant: (Assistant) -> Unit,
     onClickMenu: () -> Unit,
     onNewChat: () -> Unit,
-    onUpdateTitle: (String) -> Unit
+    onUpdateTitle: (String) -> Unit,
+    musiShare: ((String, String) -> Unit)?,
 ) {
     val scope = rememberCoroutineScope()
     // 引言右边原来的 NOTE 换成「MCP: 几个」，点一下直接弹 MCP 选择
@@ -825,13 +831,17 @@ private fun TopBar(
         }
         MusiTopBar(
             top = musiTop,
-            assistantName = assistantName,
-            assistantAvatar = assistant.avatar,
+            title = conversation.title.ifBlank { newChatTitle },
+            owner = assistant.id.toString(),
+            chatId = conversation.id.toString(),
+            hour = now.hour,
+            loading = loading,
             onMenu = openDrawerM,
             onNewChat = onNewChat,
-            onClickAvatar = onClickTitle,
-            mcpText = "MCP: $mcpCount",
+            onTitle = onClickTitle,
+            mcpCount = mcpCount,
             onMcp = { showMcpSheet = true },
+            share = musiShare,
         )
     } else if (capsuleTop != null) {
         val openDrawer: (() -> Unit)? = if (bigScreen) null else {

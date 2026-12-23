@@ -37,7 +37,7 @@ import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TogetherMusicPanel(owner: String, share: ((String,String)->Unit)?) {
+fun TogetherMusicPanel(owner: String, share: ((String,String)->Unit)?, musi: Boolean = false) {
     val context = LocalContext.current
     LaunchedEffect(Unit) { TogetherMusic.init(context) }
     val state by TogetherMusic.state.collectAsState()
@@ -48,7 +48,9 @@ fun TogetherMusicPanel(owner: String, share: ((String,String)->Unit)?) {
     val background = if (bear) BearCream else MaterialTheme.colorScheme.surfaceContainerHigh
     val ink = if (bear) BearInk else MaterialTheme.colorScheme.onSurface
     val sub = if (bear) BearSub else MaterialTheme.colorScheme.onSurfaceVariant
-    if (bear) {
+    if (musi) {
+        MusiWindowDeck(active, state) { TogetherMusic.enable(owner); expanded = true }
+    } else if (bear) {
         BearDeck(active,song,state) { TogetherMusic.enable(owner); expanded=true }
     } else Surface(color = background, contentColor = ink, shape = RoundedCornerShape(18.dp), modifier = Modifier.widthIn(max = 190.dp).height(34.dp)) {
         Row(Modifier.fillMaxWidth().height(34.dp).clickable { TogetherMusic.enable(owner); expanded = true }.padding(horizontal = 5.dp), verticalAlignment = Alignment.CenterVertically) {

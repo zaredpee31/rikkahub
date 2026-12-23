@@ -482,13 +482,10 @@ fun MusiPlayerPanel(spinning: Boolean, content: @Composable () -> Unit) {
     }
 }
 
-/** 输入框左边：歪着的我的小拍立得（底下写 ME）+ 后面露半张 CD，点了是加号的功能 */
+/** 输入框左边：歪着的我的小拍立得（底下写 aoi）+ 后面露半张 CD，点了是加号的功能 */
 @Composable
 fun MusiPlusButton(name: String, avatar: Avatar, onClick: () -> Unit) {
     Box(modifier = Modifier.size(width = 50.dp, height = 40.dp)) {
-        Box(modifier = Modifier.align(Alignment.CenterStart)) {
-            MusiPolaroid(name, avatar, 27f, "ME", tilt = -4f, onClick = onClick)
-        }
         // 加号就是这张 CD：自己一个按钮，点的范围 36dp，画出来还是 24dp、位置不变
         Box(
             modifier = Modifier
@@ -505,6 +502,10 @@ fun MusiPlusButton(name: String, avatar: Avatar, onClick: () -> Unit) {
                 drawCircle(Color(0xFFD6CED4), r * 0.55f, style = Stroke(1.dp.toPx()))
                 drawCircle(MusiRim, r * 0.18f, style = Stroke(1.dp.toPx()))
             }
+        }
+        // CD 圆心 x=38dp；照片右边界与圆心相齐，照片在前，保留原 50dp 占位和更多入口。
+        Box(Modifier.align(Alignment.CenterStart).offset(x = 11.dp)) {
+            MusiPolaroid(name, avatar, 27f, "aoi", tilt = -4f, onClick = onClick)
         }
     }
 }
@@ -557,57 +558,6 @@ fun MusiToolChip(name: String, seconds: String?, running: Boolean, failed: Boole
         }
     }
 }
-
-/** MUSI 顶栏：一排圆钮 / 拍立得头像 + 名字 + 签名卡 / 进度条 */
-@Composable
-fun MusiTopBar(
-    top: SkinTopBar,
-    assistantName: String,
-    assistantAvatar: Avatar,
-    onMenu: (() -> Unit)?,
-    onNewChat: () -> Unit,
-    onClickAvatar: () -> Unit,
-    mcpText: String,
-    onMcp: () -> Unit,
-) {
-    val ink = skinColor(top.text) ?: MusiInk
-    val sub = skinColor(top.subText) ?: MusiSub
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(top.fill?.let { Modifier.skinFill(it) } ?: Modifier)
-            .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(horizontal = top.padX.dp)
-            .padding(top = 4.dp, bottom = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (onMenu != null) MusiRoundButton("<", pink = false, size = top.iconSize, iconUrl = top.leftIcon, onClick = onMenu)
-            MusiRoundButton(">", pink = true, size = top.iconSize, iconUrl = top.rightIcon, onClick = onNewChat)
-            Spacer(Modifier.weight(1f))
-            val letters = (top.buttons ?: "MUSI").padEnd(4).take(4).map { it.toString() }
-            MusiRoundButton(letters[0], pink = false, size = top.iconSize, onClick = onMcp)
-            MusiRoundButton(letters[1], pink = true, size = top.iconSize)
-            MusiRoundButton(letters[2], pink = false, size = top.iconSize)
-            MusiRoundButton(letters[3], pink = true, size = top.iconSize, onClick = onClickAvatar)
-        }
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            MusiPolaroid(assistantName, assistantAvatar, top.leftAvatarSize, top.coverLabel.orEmpty(), tilt = 0f, onClick = onClickAvatar, badge = true, cover = true)
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(modifier = Modifier.fillMaxWidth().height(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(assistantName, fontSize = 15.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    MusiVerified(Modifier.size(13.dp))
-                    Text(top.handle.orEmpty(), fontSize = 10.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = sub, maxLines = 1)
-                    Spacer(Modifier.weight(1f))
-                    Text(mcpText, fontSize = 9.sp, color = sub, modifier = Modifier.clickable(onClick = onMcp))
-                }
-                MusiQuoteCard(top.quote.orEmpty(), top.stats)
-            }
-        }
-        MusiProgress(top.progressLeft ?: "00:32", top.progressRight ?: "04:15", Modifier.fillMaxWidth())
-    }
-}
-
 
 /** 这条消息的思考面板开没开（MUSI：点头像旁边的小云切换），不是 MUSI 时为 null */
 val LocalMusiThink = staticCompositionLocalOf<MutableState<Boolean>?> { null }
