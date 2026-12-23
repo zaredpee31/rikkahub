@@ -96,6 +96,8 @@ internal fun MusiTopBar(
 
 @Composable
 private fun MusiWindowScene(part: Int, owner: String, loading: Boolean) {
+    var journalOpen by remember { mutableStateOf(false) }
+    if (journalOpen) PocketDialog { journalOpen = false }
     val context = LocalContext.current
     val listening by remember(owner) {
         TogetherMusic.state.map { it.enabled && it.playing && TogetherMusic.owner == owner }
@@ -119,6 +121,22 @@ private fun MusiWindowScene(part: Int, owner: String, loading: Boolean) {
             contentScale = ContentScale.FillBounds)
         Image(painterResource(R.drawable.musi_mood_heart), null,
             Modifier.offset(x = u * (x + 203), y = u * (y + 7)).size(u * 28, u * 24))
+        // Keep the journal in the room. Its hit target also covers the NEW tab.
+        val bookX = when (part) { 0 -> 471; 1 -> 305; else -> 518 }
+        val bookY = when (part) { 0 -> 139; 1 -> 82; else -> 71 }
+        if (part == 0) {
+            Image(painterResource(R.drawable.musi_pocket_table), null,
+                Modifier.offset(x = u * 448, y = u * 232).size(u * 156, u * 40),
+                contentScale = ContentScale.FillBounds)
+        }
+        val unread = PocketBadge.unread
+        val bookArt = if (unread) R.drawable.musi_pocket_fresh else R.drawable.musi_pocket_open
+        Image(painterResource(bookArt), null,
+            Modifier.offset(x = u * bookX, y = u * bookY).size(u * 124, u * 104),
+            contentScale = ContentScale.FillBounds)
+        Box(Modifier.offset(x = u * (bookX - 20), y = u * (bookY - 16)).size(u * 164, u * 156)
+            .semantics { contentDescription = if (unread) "口袋手帐，有新内容" else "口袋手帐" }
+            .clickable(role = Role.Button) { journalOpen = true })
         Box(Modifier.offset(x = u * 904, y = u * 78).size(u * 146, u * 148)
             .semantics { contentDescription = "鱼缸，池塘尚未接入" }
             .clickable(role = Role.Button) { Toast.makeText(context, "池塘尚未接入", Toast.LENGTH_SHORT).show() })
