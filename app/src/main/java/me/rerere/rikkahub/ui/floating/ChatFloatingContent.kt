@@ -82,6 +82,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
@@ -112,6 +113,7 @@ private val InputShape = RoundedCornerShape(22.dp)
 private data class FloatLook(
     val bear: Boolean, val paper: Color, val panel: Color, val ink: Color,
     val muted: Color, val edge: Color, val accent: Color,
+    val musi: Boolean = false,
 )
 
 @Composable
@@ -119,8 +121,10 @@ private fun floatingLook(): FloatLook? {
     val top = LocalChatSkin.current?.topBar ?: return null
     return when (top.layout) {
         "bear" -> FloatLook(true, BearMilk, BearCream, BearInk, Color(0xFF89684F), BearLine, Color(0xFFAF7955))
-        "musi" -> FloatLook(false, Color(0xFFFFFBFC), Color(0xFFF6E7ED),
-            skinColor(top.text) ?: Color(0xFF524650), Color(0xFF78616D), Color(0xFFD4A9BB), Color(0xFFA45F80))
+        "musi" -> FloatLook(
+            false, Color.White, Color(0xFFF5F4F6), skinColor(top.text) ?: Color(0xFF383D41),
+            Color(0xFF786675), Color(0xFFBCC1C8), Color(0xFF995473), musi = true,
+        )
         else -> null
     }
 }
@@ -145,19 +149,8 @@ private fun Modifier.floatPanel(look: FloatLook): Modifier = floatPaper(look, Pa
 }
 
 @Composable
-private fun FloatingMark(look: FloatLook, modifier: Modifier) {
-    Canvas(modifier) {
-        if (look.bear) {
-            bearHead(center, size.minDimension*.43f)
-        } else {
-            val h = size.minDimension
-            for (i in -2..2) {
-                val mid = center.x + i*h*.17f
-                val r = h * when (i) { 0 -> .39f; -1,1 -> .25f; else -> .13f }
-                drawLine(look.accent, Offset(mid,center.y-r),Offset(mid,center.y+r),h*.095f,cap=androidx.compose.ui.graphics.StrokeCap.Round)
-            }
-        }
-    }
+private fun BearFloatingMark(modifier: Modifier) {
+    Canvas(modifier) { bearHead(center, size.minDimension * .43f) }
 }
 
 // ---------- 宫殿样式主题 ----------
@@ -213,7 +206,7 @@ private val DockShadowRoom = 24.dp
 private val DockShadowRoomVertical = 20.dp
 private val DockInk = Color(0xFF3C3C3C)
 
-/** 收起时贴屏幕边的窄条：只留一个三横线聊天图标，状态用顶部一颗小点表达。左右两侧贴边时外形镜像 */
+/** 贴边时保留原窗口和触摸区域，Musi 只画透明光碟及状态点。 */
 @Composable
 fun ChatFloatingBubble(state: FloatingChatUiState, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
@@ -243,6 +236,7 @@ fun ChatFloatingBubble(state: FloatingChatUiState, onClick: () -> Unit) {
         AbsoluteRoundedCornerShape(topLeft = 0.dp, bottomLeft = 0.dp, topRight = DockCorner, bottomRight = DockCorner)
     }
     val description = state.statusText()
+    val musi = look?.musi == true
     // 不用 Surface：它会吃掉触摸事件，拖动交给 FloatingX 处理。
     // 外层是透明的触摸与阴影区，宽度固定（左右镜像时窗口不会跟着变宽），可见条贴在靠屏幕边的一侧
     Box(
@@ -258,24 +252,22 @@ fun ChatFloatingBubble(state: FloatingChatUiState, onClick: () -> Unit) {
             ),
         contentAlignment = if (atRight) Alignment.CenterEnd else Alignment.CenterStart,
     ) {
-        Box(
-            modifier = Modifier
-                .size(DockBarWidth, DockBarHeight)
-                // 阴影 (-4,6) blur 20 黑 0.08；镜像后水平方向取反
-                .dropShadow(
-                    shape,
-                    Shadow(
-                        radius = 20.dp,
-                        color = Color.Black.copy(alpha = 0.08f),
-                        offset = DpOffset(if (atRight) (-4).dp else 4.dp, 6.dp),
-                    ),
-                )
-                .clip(shape)
-                .then(if (look == null) Modifier.background(Color.White.copy(alpha = 0.92f)) else Modifier.floatPaper(look,shape,look.panel)),
-        ) {
-            // 22x22 按钮：左 6 右 4 上下 7，镜像时左右对调
-            if (look != null) {
-                FloatingMark(look, Modifier.align(Alignment.Center).size(24.dp))
+        val shell = if (musi) Modifier else Modifier
+            .dropShadow(
+                shape,
+                Shadow(
+                    radius = 20.dp,
+                    color = Color.Black.copy(alpha = 0.08f),
+                    offset = DpOffset(if (atRight) (-4).dp else 4.dp, 6.dp),
+                ),
+            )
+            .clip(shape)
+            .then(if (look == null) Modifier.background(Color.White.copy(alpha = 0.92f)) else Modifier.floatPaper(look, shape, look.panel))
+        Box(modifier = Modifier.size(DockBarWidth, DockBarHeight).then(shell)) {
+            if (musi) {
+                PocketDisc(Modifier.align(Alignment.Center))
+            } else if (look?.bear == true) {
+                BearFloatingMark(Modifier.align(Alignment.Center).size(24.dp))
             } else DockIcon(
                 modifier = Modifier
                     .padding(
@@ -287,7 +279,7 @@ fun ChatFloatingBubble(state: FloatingChatUiState, onClick: () -> Unit) {
                     .size(22.dp),
             )
             val dot = when {
-                state.generating -> DockDot(look?.accent ?: palace.accent, pulse = true)
+                state.generating -> DockDot(if (musi) Color(0xFFD0809B) else look?.accent ?: palace.accent, pulse = true)
                 state.error != null || state.pendingTools.isNotEmpty() -> DockDot(colors.error, pulse = false)
                 state.hasReply -> DockDot(palace.ok, pulse = false)
                 else -> null
@@ -304,14 +296,14 @@ fun ChatFloatingBubble(state: FloatingChatUiState, onClick: () -> Unit) {
                 } else {
                     1f
                 }
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = 3.dp)
-                        .size(6.dp)
-                        .alpha(alpha)
-                        .background(dot.color, CircleShape),
-                )
+                val position = if (musi) {
+                    Modifier.align(if (atRight) Alignment.TopStart else Alignment.TopEnd)
+                        .padding(horizontal = 2.dp, vertical = 4.dp).size(7.dp)
+                        .border(0.85.dp, Color.White, CircleShape)
+                } else {
+                    Modifier.align(Alignment.TopCenter).padding(top = 3.dp).size(6.dp)
+                }
+                Box(modifier = position.alpha(alpha).background(dot.color, CircleShape))
             }
         }
     }
@@ -354,6 +346,7 @@ fun ChatFloatingPanel(
 ) {
     PalacePanelTheme {
         val look = floatingLook()
+        val musi = look?.musi == true
         // 窗口和屏幕一样宽，大屏上限制宽度并居中
         Box(modifier = Modifier.fillMaxWidth().heightIn(max = maxHeight), contentAlignment = Alignment.TopCenter) {
             // 外观沿用聊天页的 Snow 底色 + 玻璃（白底、0.5dp 白描边、两条内高光、两层柔和阴影）。
@@ -363,7 +356,7 @@ fun ChatFloatingPanel(
                     .widthIn(max = 560.dp)
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 8.dp)
-                    .then(if (look != null) Modifier.floatPanel(look) else Modifier
+                    .then(if (musi) Modifier.musiPocketFrame() else if (look != null) Modifier.floatPanel(look) else Modifier
                     .flatGlass(PanelShape, fillAlpha = 0.58f, edgeAlpha = 0.90f, shadows = GlassShadows)
                     .background(
                         Brush.verticalGradient(
@@ -373,8 +366,8 @@ fun ChatFloatingPanel(
                     .background(Color.White.copy(alpha = 0.40f))),
             ) {
                 Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = if (musi) Modifier else Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (musi) 0.dp else 10.dp),
                 ) {
                     PanelHeader(
                         state = state,
@@ -387,6 +380,7 @@ fun ChatFloatingPanel(
                         Column(
                             modifier = Modifier
                                 .weight(1f, fill = false)
+                                .then(if (musi) Modifier.padding(start = 13.dp, end = 13.dp, top = 13.dp, bottom = 10.dp) else Modifier)
                                 .verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
@@ -429,12 +423,20 @@ private fun PanelHeader(
     onDismiss: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val look = floatingLook()
+    if (look?.musi == true) {
+        PocketHeader(
+            title = state.title.ifBlank { stringResource(R.string.chat_page_new_chat) },
+            status = state.statusText(), failed = state.failed,
+            onOpen = onOpenConversation, onCollapse = onCollapse, onDismiss = onDismiss,
+        )
+        return
+    }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        val look = floatingLook()
-        if (look != null) FloatingMark(look, Modifier.size(26.dp))
+        if (look?.bear == true) BearFloatingMark(Modifier.size(26.dp))
         Column(modifier = Modifier.weight(1f).padding(start = 4.dp, end = 4.dp)) {
             Text(
                 text = state.title.ifBlank { stringResource(R.string.chat_page_new_chat) },
@@ -473,15 +475,22 @@ private fun MessagePreview(text: String, isReasoning: Boolean, generating: Boole
     // 气泡形状和聊天页一致：首角 4dp，其余 20dp；底色白 0.58 + 同一组玻璃描边/高光/阴影
     val contentColor = if (isReasoning) PanelMuted else MaterialTheme.colorScheme.onSurface
     CompositionLocalProvider(LocalContentColor provides contentColor) {
-        Box(modifier = Modifier.then(floatingLook()?.let { Modifier.floatPaper(it, BubbleShape) } ?: Modifier.flatGlass(BubbleShape, fillAlpha = 0.58f, edgeAlpha = 0.90f, shadows = GlassShadows))) {
+        val look = floatingLook()
+        val surface = when {
+            look == null -> Modifier.flatGlass(BubbleShape, fillAlpha = 0.58f, edgeAlpha = 0.90f, shadows = GlassShadows)
+            look.musi -> Modifier.musiPocketPreview()
+            else -> Modifier.floatPaper(look, BubbleShape)
+        }
+        Box(modifier = surface) {
             Markdown(
                 content = text,
-                style = MaterialTheme.typography.bodyMedium,
+                style = if (look?.musi == true) MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 25.sp)
+                    else MaterialTheme.typography.bodyMedium,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 200.dp)
                     .verticalScroll(scrollState)
-                    .padding(horizontal = 13.dp, vertical = 9.dp),
+                    .padding(horizontal = if (look?.musi == true) 14.dp else 13.dp, vertical = if (look?.musi == true) 11.5.dp else 9.dp),
             )
         }
     }
@@ -569,6 +578,13 @@ private fun ReplyBar(
         focusManager.clearFocus()
     }
 
+    if (floatingLook()?.musi == true) {
+        PocketReply(
+            text = text, onTextChange = { text = it }, generating = generating,
+            onSend = ::send, onStop = onStop,
+        )
+        return
+    }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
