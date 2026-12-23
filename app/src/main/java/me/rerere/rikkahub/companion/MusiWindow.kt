@@ -16,7 +16,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -103,24 +102,9 @@ private fun MusiWindowScene(part: Int, owner: String, loading: Boolean) {
         TogetherMusic.state.map { it.enabled && it.playing && TogetherMusic.owner == owner }
             .distinctUntilChanged()
     }.collectAsState(initial = false)
-    val room = when (part) { 0 -> R.drawable.musi_room_dawn; 1 -> R.drawable.musi_room_day; else -> R.drawable.musi_room_night }
-    val (caption, label) = when {
-        loading -> R.drawable.musi_mood_busy to "阿辞在想事"
-        listening -> R.drawable.musi_mood_listening to "阿辞在听歌"
-        part == 0 -> R.drawable.musi_mood_morning to "早安，小葵"
-        part == 2 -> R.drawable.musi_mood_evening to "晚安，小葵"
-        else -> R.drawable.musi_mood_idle to "阿辞在发呆"
-    }
     BoxWithConstraints(Modifier.widthIn(max = 540.dp).fillMaxWidth().aspectRatio(1168f / 287f)) {
         val u = maxWidth / 1168f
-        Image(painterResource(room), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
-        val x = when (part) { 0 -> 162; 1 -> 463; else -> 173 }
-        val y = when (part) { 0 -> 57; 1 -> 33; else -> 22 }
-        Image(painterResource(caption), label, Modifier.offset(x = u * x.toFloat(), y = u * y.toFloat()).size(u * 234, u * 36),
-            colorFilter = ColorFilter.tint(if (part == 1) Color(0xFFFFFBFF) else Color(0xFF5C5175)),
-            contentScale = ContentScale.FillBounds)
-        Image(painterResource(R.drawable.musi_mood_heart), null,
-            Modifier.offset(x = u * (x + 203), y = u * (y + 7)).size(u * 28, u * 24))
+        MusiRoomMotion(part, loading, listening, journalOpen, Modifier.fillMaxSize())
         // Keep the journal in the room. Its hit target also covers the NEW tab.
         val bookX = when (part) { 0 -> 471; 1 -> 305; else -> 518 }
         val bookY = when (part) { 0 -> 139; 1 -> 82; else -> 71 }
