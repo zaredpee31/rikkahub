@@ -42,7 +42,7 @@ private val paper = Color(0xFFFCF5EC)
 private val brown = Color(0xFF563B30)
 private val berry = Color(0xFF994D36)
 private val denim = Color(0xFF354F70)
-private val script = FontFamily(Font(R.font.pocket_longcang))
+private val script = FontFamily(Font(R.font.pocket_xiaolai))
 private fun JsonObject.s(key:String) = (this[key] as? JsonPrimitive)?.contentOrNull.orEmpty()
 private fun JsonObject.rows(key:String="rows") = (this[key] as? JsonArray)?.map { it.jsonObject }.orEmpty()
 private suspend fun callBook(op:String, values:Map<String,String> = emptyMap()) =
@@ -103,11 +103,11 @@ internal object PocketBadge {
         }
         fun tap(x:Int,y:Int,w:Int,h:Int,label:String,dest:String)=pos(x,y,w,h).clickable(onClickLabel=label){open(dest)}
         Image(painterResource(R.drawable.pocket_page),null,Modifier.fillMaxSize(),contentScale=ContentScale.FillBounds)
-        ink("口袋手帐",109,46,292,90,59)
-        ink("小葵，",150,204,139,68,44,berry)
+        ink("口袋手帐",110,46,292,90,56)
+        ink("小葵，",154,204,139,68,42,berry)
         ink(date.drop(5).replace('-','.'),284,208,107,60,31,brown,true)
-        ink(note?.s("body")?.trim()?.removePrefix("小葵，")?.removeSuffix("阿辞")?.trim()?.ifEmpty { "翻开便签" } ?: "这里还空着",151,286,228,336,42,n=6)
-        if(note!=null)ink("阿辞",265,650,111,78,47,berry,true)
+        ink(note?.s("body")?.trim()?.removePrefix("小葵，")?.removeSuffix("阿辞")?.trim()?.ifEmpty { "翻开便签" } ?: "这里还空着",155,280,233,342,40,n=6)
+        if(note!=null)ink("阿辞",265,650,111,78,43,berry,true)
         Box(tap(124,166,276,613,"翻开便签",note?.s("id") ?: "note"))
         ink("带回物",452,169,163,85,44,denim,true)
         Box(tap(422,121,420,145,"全部带回物","gift"))
@@ -126,7 +126,7 @@ internal object PocketBadge {
             Box(tap(468,641,348,114,g.s("title"),g.s("id")).rotate(4f)) {
                 Image(painterResource(R.drawable.pocket_ticket),null,Modifier.fillMaxSize(),contentScale=ContentScale.FillBounds)
                 if(g.s("job")=="done") Art(g,pos(25,14,99,85))
-                ink(g.s("title"),127,13,200,85,35,berry,true,2)
+                ink(g.s("title"),127,12,200,90,34,berry,true,2)
             }
         }
         ink("这几天",145,859,218,76,51,brown,true)
@@ -159,7 +159,7 @@ internal object PocketBadge {
             Art(row,Modifier.fillMaxWidth().aspectRatio(1.6f))
             if(row.s("job")=="done") Text("手帐插画 · 非原文配图",color=denim,fontSize=13.sp)
             Text("原出处："+row.s("body"),color=denim,fontSize=14.sp)
-            Text(row.s("content"),color=brown,fontSize=18.sp,lineHeight=28.sp)
+            Text(row.s("content"),color=brown,fontFamily=script,fontSize=18.sp,lineHeight=28.sp)
             val link=row.s("url")
             if(link.startsWith("https://")||link.startsWith("http://"))TextButton(onClick={runCatching{uri.openUri(link)}}){Text("看原文",color=denim)}
             val folders=book.rows("folders")
@@ -169,9 +169,9 @@ internal object PocketBadge {
                 folders.forEach { f -> TextButton(onClick={moving=false;save("move",mapOf("id" to id,"folder" to f.s("id")))}){Text(f.s("path"),color=brown)} }
             }
         } else Text(row.s("body"),fontFamily=script,color=brown,fontSize=22.sp,lineHeight=34.sp)
-        comments.forEach { m -> Text((if(m.s("who")=="ai") "阿辞：" else "小葵：")+m.s("body"),color=brown,fontSize=17.sp) }
+        comments.forEach { m -> Text((if(m.s("who")=="ai") "阿辞：" else "小葵：")+m.s("body"),color=brown,fontFamily=script,fontSize=17.sp) }
         if(row.s("kind")!="life") {
-            OutlinedTextField(draft,{if(it.length<=1000)draft=it},Modifier.fillMaxWidth(),enabled=!busy,placeholder={Text("留句话…",color=brown)},textStyle=androidx.compose.material3.LocalTextStyle.current.copy(color=brown))
+            OutlinedTextField(draft,{if(it.length<=1000)draft=it},Modifier.fillMaxWidth(),enabled=!busy,placeholder={Text("留句话…",color=brown)},textStyle=androidx.compose.material3.LocalTextStyle.current.copy(color=brown,fontFamily=script))
             TextButton(enabled=!busy&&draft.isNotBlank(),onClick={save("reply",mapOf("id" to id,"body" to draft.trim(),"nonce" to nonce))}){Text("夹进这一页",color=berry)}
         }
         Spacer(Modifier.height(50.dp))

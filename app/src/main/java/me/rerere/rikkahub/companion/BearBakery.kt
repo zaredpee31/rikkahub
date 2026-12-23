@@ -103,27 +103,27 @@ fun BearTray(owner:String,pill:(()->Unit)?,mic:(()->Unit)?,typing:Boolean,sticke
         val u=maxWidth/1202f
         Image(painterResource(R.drawable.bear_pocket_shelf),null,Modifier.fillMaxWidth().height(u*206f),contentScale=ContentScale.FillBounds)
         @Composable fun plate(x:Float,label:String,action:(()->Unit)?) {
-            Box(Modifier.offset(x=u*(x-62f)).width(u*124f).fillMaxHeight().clickable(enabled=action!=null,onClickLabel=label){action?.invoke()}) {
+            Box(Modifier.offset(x=u*(x-76f)).width(u*152f).fillMaxHeight().clickable(enabled=action!=null,onClickLabel=label){action?.invoke()}) {
                 WoodLetters(label,30f*u.value,Modifier.offset(y=u*166f).fillMaxWidth().height(u*46f))
             }
         }
-        plate(86f,"药盒",pill);plate(210f,if(typing) "打字" else "语音",mic);plate(334f,"表情",stickers)
-        plate(458f,"手帐"){ book=true }
-        if (PocketBadge.unread) PocketNew(Modifier.offset(x=u*470f,y=u*48f).width(u*79f).height(u*40f))
-        Box(Modifier.align(Alignment.TopEnd).width(u*652f).fillMaxHeight()) { TogetherMusicPanel(owner,share) }
+        plate(118f,"药盒",pill);plate(278f,if(typing) "打字" else "语音",mic);plate(436f,"表情",stickers)
+        plate(594f,"手帐"){ book=true }
+        if (PocketBadge.unread) PocketNew(Modifier.offset(x=u*612f,y=u*37f).width(u*79f).height(u*40f))
+        Box(Modifier.align(Alignment.TopEnd).width(u*520f).fillMaxHeight()) { TogetherMusicPanel(owner,share) }
     }
 }
 
 @Composable
 fun BearDeck(active:Boolean,song:TogetherSong?,state:TogetherState,open:()->Unit) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val u=maxWidth/652f
-        Box(Modifier.width(u*382f).fillMaxHeight().clickable(onClickLabel="展开一起听",onClick=open)) {
-            WoodLetters(song?.name?.ifBlank { "一起听" } ?: "一起听",36f*u.value,Modifier.offset(x=u*174f,y=u*142f).width(u*206f).height(u*60f))
+        val u=maxWidth/520f
+        Box(Modifier.width(u*250f).fillMaxHeight().clickable(onClickLabel="展开一起听",onClick=open)) {
+            WoodLetters(song?.name?.ifBlank { "一起听" } ?: "一起听",36f*u.value,Modifier.offset(x=u*15f,y=u*156f).width(u*206f).height(u*60f))
         }
         for (i in -1..1) {
             val label=when(i){-1->"上一首";1->"下一首";else->if(state.playing || state.loading) "暂停" else "播放"}
-            Canvas(Modifier.offset(x=u*(471f+i*76f),y=u*106f).size(u*75f,u*130f).clickable(onClickLabel=label){
+            Canvas(Modifier.offset(x=u*(339f+i*76f),y=u*106f).size(u*75f,u*130f).clickable(onClickLabel=label){
                 if(!active || state.songs.isEmpty()) open() else if(i==0) TogetherMusic.toggle() else TogetherMusic.next(i)
             }) {
                 val k=size.width/75f
