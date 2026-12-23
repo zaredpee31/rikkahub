@@ -97,15 +97,19 @@ fun Modifier.bakeryBase(): Modifier = padding(bottom=3.dp).drawBehind {
 
 @Composable
 fun BearTray(owner:String,pill:(()->Unit)?,mic:(()->Unit)?,typing:Boolean,stickers:(()->Unit)?,share:((String,String)->Unit)?) {
+    var book by remember { mutableStateOf(false) }
+    if (book) PocketDialog { book=false }
     BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1202f/246f)) {
         val u=maxWidth/1202f
-        Image(painterResource(R.drawable.bear_cookie_shelf),null,Modifier.fillMaxWidth().height(u*206f),contentScale=ContentScale.FillBounds)
+        Image(painterResource(R.drawable.bear_pocket_shelf),null,Modifier.fillMaxWidth().height(u*206f),contentScale=ContentScale.FillBounds)
         @Composable fun plate(x:Float,label:String,action:(()->Unit)?) {
-            Box(Modifier.offset(x=u*(x-76f)).width(u*152f).fillMaxHeight().clickable(enabled=action!=null,onClickLabel=label){action?.invoke()}) {
+            Box(Modifier.offset(x=u*(x-62f)).width(u*124f).fillMaxHeight().clickable(enabled=action!=null,onClickLabel=label){action?.invoke()}) {
                 WoodLetters(label,30f*u.value,Modifier.offset(y=u*166f).fillMaxWidth().height(u*46f))
             }
         }
-        plate(118f,"药盒",pill);plate(278f,if(typing) "打字" else "语音",mic);plate(436f,"表情",stickers)
+        plate(86f,"药盒",pill);plate(210f,if(typing) "打字" else "语音",mic);plate(334f,"表情",stickers)
+        plate(458f,"手帐"){ book=true }
+        if (PocketBadge.unread) PocketNew(Modifier.offset(x=u*470f,y=u*48f).width(u*79f).height(u*40f))
         Box(Modifier.align(Alignment.TopEnd).width(u*652f).fillMaxHeight()) { TogetherMusicPanel(owner,share) }
     }
 }

@@ -244,7 +244,9 @@ object HomeLink {
     }
 
     private suspend fun pull(c: Context, link: Pair<String, String>) {
-        val list = request(link, "messages")["messages"]?.jsonArray.orEmpty()
+        val pullResult = request(link, "messages")
+        (pullResult["pocket"] as? kotlinx.serialization.json.JsonObject)?.let { PocketBadge.sync(it) }
+        val list = pullResult["messages"]?.jsonArray.orEmpty()
         if (list.isEmpty()) return
         val koin = GlobalContext.get()
         val chat = koin.get<ChatService>()
