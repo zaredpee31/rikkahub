@@ -9,7 +9,6 @@ import me.rerere.rikkahub.companion.bearStacked
 import me.rerere.rikkahub.companion.BearChip
 import me.rerere.rikkahub.companion.musiStacked
 import me.rerere.rikkahub.companion.MusiChip
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -207,7 +206,6 @@ fun ColumnScope.ChatMessageActionButtons(
                         Text(
                             text = "#$floor",
                             fontSize = if (musiF) 10.sp else 12.5.sp,
-                            fontFamily = if (musiF) FontFamily.Monospace else null,
                             fontWeight = FontWeight.Normal,
                             letterSpacing = 0.4.sp,
                             color = floorSub ?: ActionMuteColor,
@@ -219,8 +217,7 @@ fun ColumnScope.ChatMessageActionButtons(
                         Text(
                             text = message.createdAt.toJavaLocalDateTime().toEnglishMessageTime(),
                             fontSize = if (musiF) 10.sp else 11.sp,
-                            fontFamily = if (musiF) FontFamily.Monospace else null,
-                            fontWeight = FontWeight.ExtraBold,
+                            fontWeight = if (musiF) FontWeight.Normal else FontWeight.ExtraBold,
                             color = floorText ?: ActionTimeColor,
                             maxLines = 1,
                         )

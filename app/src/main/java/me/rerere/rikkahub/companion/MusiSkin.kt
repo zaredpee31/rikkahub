@@ -15,7 +15,6 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.zIndex
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -65,7 +64,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -110,7 +108,7 @@ fun MusiRoundButton(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, fontSize = (size * 0.42f).sp, fontWeight = FontWeight.Bold, color = Color(0xFF463A40))
+        Text(label, fontSize = (size * 0.42f).sp, fontWeight = FontWeight.Normal, color = Color(0xFF463A40))
     }
 }
 
@@ -118,7 +116,7 @@ fun MusiRoundButton(
 @Composable
 fun MusiProgress(left: String, right: String, modifier: Modifier = Modifier, at: Float = 0.32f) {
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(left, fontSize = 9.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = MusiLabel, maxLines = 1)
+        Text(left, fontSize = 9.sp, fontWeight = FontWeight.Normal, color = MusiLabel, maxLines = 1)
         Canvas(modifier = Modifier.weight(1f).height(10.dp)) {
             val h = 5.dp.toPx()
             val y = (size.height - h) / 2
@@ -129,7 +127,7 @@ fun MusiProgress(left: String, right: String, modifier: Modifier = Modifier, at:
             drawCircle(color = MusiRim, radius = 4.5.dp.toPx(), center = c, style = Stroke(width = 1.dp.toPx()))
             drawCircle(color = MusiRim, radius = 1.6.dp.toPx(), center = c)
         }
-        Text(right, fontSize = 9.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = MusiLabel, maxLines = 1)
+        Text(right, fontSize = 9.sp, fontWeight = FontWeight.Normal, color = MusiLabel, maxLines = 1)
     }
 }
 
@@ -282,8 +280,7 @@ fun MusiPolaroid(
                     label,
                     fontSize = fs.sp,
                     lineHeight = fs.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.ExtraBold,
+                    fontWeight = FontWeight.Normal,
                     color = MusiLabel,
                     maxLines = 1,
                     softWrap = false,
@@ -334,8 +331,7 @@ fun MusiQuoteCard(quote: String, stats: String?) {
                 it,
                 fontSize = 7.5.sp,
                 lineHeight = 8.sp,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Normal,
                 color = Color(0xFF68727A),
                 maxLines = 1,
                 modifier = Modifier.align(Alignment.BottomEnd).padding(end = 7.dp, bottom = 3.dp),
@@ -537,7 +533,7 @@ fun MusiToolChip(name: String, seconds: String?, running: Boolean, failed: Boole
         MusiCd(Modifier.size(16.dp).rotate(angle))
         Text(
             "♪ $name",
-            fontSize = 10.sp, lineHeight = 11.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold,
+            fontSize = 10.sp, lineHeight = 11.sp, fontWeight = FontWeight.Normal,
             color = if (failed) MusiSub else MusiInk, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false).padding(start = 5.dp, end = 7.dp),
         )
@@ -553,7 +549,7 @@ fun MusiToolChip(name: String, seconds: String?, running: Boolean, failed: Boole
                     .padding(start = 6.dp, end = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(seconds, fontSize = 9.sp, lineHeight = 10.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = MusiLabel, maxLines = 1)
+                Text(seconds, fontSize = 9.sp, lineHeight = 10.sp, fontWeight = FontWeight.Normal, color = MusiLabel, maxLines = 1)
             }
         }
     }
@@ -573,7 +569,7 @@ fun MusiCloudLabel(text: String, onClick: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         MusiCloud()
-        Text(text, fontSize = 8.5.sp, lineHeight = 9.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold, color = MusiSub, maxLines = 1)
+        Text(text, fontSize = 8.5.sp, lineHeight = 9.sp, fontWeight = FontWeight.Normal, color = MusiSub, maxLines = 1)
     }
 }
 
@@ -696,8 +692,7 @@ fun MusiVoiceBar(seconds: Int, mine: Boolean, playing: Boolean, modifier: Modifi
                 "%d:%02d".format(m, seconds % 60),
                 fontSize = 9.5.sp,
                 lineHeight = 10.sp,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.ExtraBold,
+                fontWeight = FontWeight.Normal,
                 color = if (mine) Color(0xFF5A4A52) else Color(0xFF4A545C),
                 maxLines = 1,
             )
@@ -718,7 +713,7 @@ fun MusiVoiceNote(text: String, modifier: Modifier = Modifier) {
             .padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 5.dp),
     ) {
         Text(text, fontSize = 11.5.sp, lineHeight = 16.sp, color = Color(0xFF363C40))
-        Text("♪ voice note", fontSize = 8.sp, fontStyle = FontStyle.Italic, color = MusiSub, modifier = Modifier.align(Alignment.End))
+        Text("♪ voice note", fontSize = 8.sp, color = MusiSub, modifier = Modifier.align(Alignment.End))
     }
 }
 
@@ -759,12 +754,14 @@ fun Modifier.musiBubble(mine: Boolean, fill: Color, radius: Dp, tail: Boolean): 
                     postTranslate(left, top)
                 }
                 val t = android.graphics.Path(TailPath.asAndroidPath()).apply { transform(m) }.asComposePath()
-                drawPath(Path.combine(PathOperation.Union, body, t), rim, style = Stroke(sw))
                 val tailFill = if (mine) SolidColor(fill) else Brush.linearGradient(
                     0f to Color(0xFFF0F0F0), 0.65f to Color(0xFFF6F6F6), 1f to Color(0xFFFAFAFA),
                     start = Offset(left, top), end = Offset(left + tw, top + th),
                 )
                 drawPath(t, tailFill)
+                // Stroke last: the tail fill must not cover half the perimeter.
+                drawPath(Path.combine(PathOperation.Union, body, t), rim,
+                    style = Stroke(sw, join = StrokeJoin.Round))
             } else {
                 drawPath(body, rim, style = Stroke(sw))
             }
@@ -858,8 +855,7 @@ fun MusiChip(text: String, pink: Boolean) {
             text,
             fontSize = 8.sp,
             lineHeight = 9.sp,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Black,
+            fontWeight = FontWeight.Normal,
             color = if (pink) Color(0xFF5A4A52) else Color(0xFF4A545C),
             maxLines = 1,
         )
@@ -940,8 +936,7 @@ fun MusiTyping(text: String) {
             text,
             fontSize = 10.sp,
             lineHeight = 12.sp,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.Normal,
             color = Color(0xFF525A60),
             maxLines = 1,
             modifier = Modifier.musiCapsule().padding(horizontal = 10.dp, vertical = 3.dp),
@@ -964,7 +959,7 @@ fun MusiTraceHead(text: String, arrow: String?, onClick: (() -> Unit)?) {
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         MusiCd(Modifier.size(14.dp))
-        Text(text, fontSize = 10.sp, lineHeight = 12.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = Color(0xFF525A60), maxLines = 1)
+        Text(text, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Normal, color = Color(0xFF525A60), maxLines = 1)
         arrow?.let { Text(it, fontSize = 8.sp, lineHeight = 10.sp, color = MusiSub) }
     }
 }
@@ -990,6 +985,6 @@ fun MusiTraceCard(content: @Composable ColumnScope.() -> Unit) {
             .padding(start = 10.dp, end = 10.dp, top = 7.dp, bottom = 5.dp),
     ) {
         content()
-        Text("♪ b-side", fontSize = 8.sp, fontStyle = FontStyle.Italic, color = MusiSub, modifier = Modifier.align(Alignment.End))
+        Text("♪ b-side", fontSize = 8.sp, color = MusiSub, modifier = Modifier.align(Alignment.End))
     }
 }

@@ -13,6 +13,10 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -23,7 +27,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -67,13 +70,31 @@ internal fun MusiTopBar(
             val round = RoundedCornerShape(50)
             Box(Modifier.fillMaxHeight().clickable(role = Role.Button, onClick = onMcp).padding(horizontal = 9.dp),
                 contentAlignment = Alignment.Center) {
-                Row(Modifier.background(Color.White, round).border(.65.dp, Color(0xFFC3BDC4), round)
-                    .padding(start = 6.dp, end = 1.dp, top = 1.dp, bottom = 1.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("MCP", color = Color(0xFF59616A), fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1)
-                    Spacer(Modifier.width(4.dp))
-                    Box(Modifier.background(Color(0xFFF9EAF2), round).defaultMinSize(minWidth = 18.dp, minHeight = 16.dp)
-                        .padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
-                        Text(mcpCount.toString(), color = Color(0xFF98657D), fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1)
+                Row(
+                    Modifier.shadow(1.dp, round, clip = false)
+                        .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFF0F2F5))), round)
+                        .border(0.8.dp, Color(0xFF8E98A0), round)
+                        .padding(0.8.dp).heightIn(min = 12.5.dp).height(IntrinsicSize.Min),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("MCP", modifier = Modifier.padding(start = 6.dp, end = 5.dp),
+                        fontWeight = FontWeight.Normal,
+                        color = Color(0xFF41484E), fontSize = 8.5.sp, lineHeight = 10.sp, maxLines = 1)
+                    Box(
+                        Modifier.fillMaxHeight().widthIn(min = 13.dp)
+                            .background(Color(0xFFFAF0F5), RoundedCornerShape(topEnd = 10.dp, bottomEnd = 10.dp))
+                            .drawBehind {
+                                val dash = 1.6.dp.toPx()
+                                var y = 2.dp.toPx()
+                                while (y + dash <= size.height - 1.dp.toPx()) {
+                                    drawLine(Color(0xFF8E98A0), Offset(0f, y), Offset(0f, y + dash), 0.8.dp.toPx())
+                                    y += 2f * dash
+                                }
+                            }.padding(horizontal = 3.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(mcpCount.toString(), fontWeight = FontWeight.Normal,
+                            color = Color(0xFF805C72), fontSize = 8.5.sp, lineHeight = 10.sp, maxLines = 1)
                     }
                 }
             }
@@ -149,13 +170,19 @@ internal fun MusiWindowDeck(active: Boolean, state: TogetherState, open: () -> U
         val h = maxOf(40.dp, u * 144)
         Box(Modifier.fillMaxWidth().height(h)) {
             val art = if (playing) R.drawable.musi_strip_pause else R.drawable.musi_strip_play
-            Image(painterResource(art), null, Modifier.align(Alignment.Center).fillMaxWidth().height(u * 114),
+            Image(painterResource(art), null, Modifier.align(Alignment.Center).fillMaxWidth().height(u * 130),
                 contentScale = ContentScale.FillBounds)
             if (!active) {
                 Image(painterResource(R.drawable.musi_radio_label), null,
                     Modifier.align(Alignment.CenterStart).offset(x = u * 36).size(u * 195, u * 52))
             }
-            Box(Modifier.width(u * 249).fillMaxHeight().semantics { contentDescription = "选择电台或一起听" }
+            // The plate contains only the note and arrow. Use the phone font for both modes.
+            val stationName = if (active) "一起听" else "阿辞电台"
+            val labelPaint = remember { android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG) }
+            Canvas(Modifier.align(Alignment.CenterStart).offset(x = u * 36).size(u * 195, u * 52)) {
+                drawMusiLabel(labelPaint, stationName, 105f, 26f, 26f, 113f, 195f, 52f, 0xFF41464C.toInt())
+            }
+            Box(Modifier.width(u * 249).fillMaxHeight().semantics { contentDescription = "$stationName，选择电台或一起听" }
                 .clickable(role = Role.Button) { menu = true }) {
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text("阿辞电台 · 待开播") }, onClick = { menu = false; pending() })
@@ -169,17 +196,18 @@ internal fun MusiWindowDeck(active: Boolean, state: TogetherState, open: () -> U
                     Text(song.name, Modifier.padding(start = u * 15).width(u * 286), fontSize = 10.sp,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color(0xFF41464C))
                 } else {
-                    val (res, desc) = when {
-                        !active -> R.drawable.musi_text_station to "电台待开播，点此打开一起听"
-                        state.loading -> R.drawable.musi_text_wait to "加载中"
-                        else -> R.drawable.musi_text_pick to "点击选歌"
+                    val status = when {
+                        !active -> "电台待开播"
+                        state.loading -> "加载中"
+                        else -> "点击选歌"
                     }
-                    Image(painterResource(res), desc, Modifier.offset(x = u * 15).size(u * (if (state.loading && active) 111 else if (active) 150 else 189), u * 33))
+                    Text(status, Modifier.padding(start = u * 15).width(u * 286), fontSize = 10.sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color(0xFF41464C))
                 }
             }
             Column(Modifier.align(Alignment.CenterStart).offset(x = u * 572).width(u * 179), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("${(ms / 60000).toString().padStart(2, '0')}:${(ms / 1000 % 60).toString().padStart(2, '0')}",
-                    fontFamily = FontFamily.Monospace, color = Color(0xFF646A73), maxLines = 1, fontSize = 8.sp, lineHeight = 9.sp)
+                    color = Color(0xFF646A73), maxLines = 1, fontSize = 8.sp, lineHeight = 9.sp)
                 Spacer(Modifier.height(u * 6))
                 Canvas(Modifier.fillMaxWidth().height(u * 11)) {
                     val step = this.size.width / 14f

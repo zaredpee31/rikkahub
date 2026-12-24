@@ -538,9 +538,8 @@ private fun MessagePartsBlock(
                                         ChatMessageBubble(
                                             role = role,
                                             onClick = if (role == MessageRole.USER) ({ onUserMessageClick?.invoke() }) else null,
-                                            modifier = Modifier
-                                                .then(if (role == MessageRole.USER) Modifier.padding(start = 24.dp) else Modifier)
-                                                .animateContentSize(),
+                                            modifier = if (role == MessageRole.USER) Modifier.padding(start = 24.dp) else Modifier,
+                                            animateText = true,
                                         ) {
                                             StickerMarkdownBlock(
                                                 segments = segments,
@@ -842,6 +841,7 @@ private fun ChatMessageBubble(
     contentPadding: PaddingValues = BubblePadding,
     shapeOverride: Shape? = null,
     tail: Boolean = true,
+    animateText: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -903,9 +903,17 @@ private fun ChatMessageBubble(
         gradient = GlassGradient,
         topFade = role != MessageRole.USER,
     ) else Modifier.background(Color.White.copy(alpha = 0.58f), shape)
+    // animateContentSize clips to its own bounds. Keep Musi's projecting tail and
+    // the outer half of its stroke outside that clip, but still animate the text.
+    val textSize = if (animateText) Modifier.animateContentSize() else Modifier
+    val bubbleFrame = if (musiB && skinFillColor != null && shapeOverride == null) {
+        glass.then(textSize)
+    } else {
+        textSize.then(glass)
+    }
     Box(
         modifier = modifier
-            .then(glass)
+            .then(bubbleFrame)
             .then(
                 if (onClick != null) {
                     Modifier.combinedClickable(

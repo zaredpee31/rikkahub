@@ -3,10 +3,10 @@ package me.rerere.rikkahub.companion
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.semantics.contentDescription
@@ -96,7 +96,24 @@ private val phrases = arrayOf(
     "被角掖好了", "靠近一点点", "晚安，小葵", "做个好梦",
     "阿辞在想事", "阿辞在听歌",
 )
-private val heartCenters = intArrayOf(218, 220, 218, 220, 199, 220, 220, 181, 218, 220, 218, 200, 220, 220)
+// Scene labels share the phone's default typeface. Size them in artwork coordinates
+// so that the longest caption stays inside its speech balloon on all screen widths.
+internal fun DrawScope.drawMusiLabel(
+    paint: android.graphics.Paint, text: String, cx: Float, cy: Float,
+    em: Float, maxWidth: Float, artWidth: Float, artHeight: Float, ink: Int,
+) {
+    if (size.width <= 0f || size.height <= 0f) return
+    val sx = size.width / artWidth
+    val sy = size.height / artHeight
+    paint.typeface = android.graphics.Typeface.DEFAULT
+    paint.textAlign = android.graphics.Paint.Align.CENTER
+    paint.color = ink
+    paint.textSize = em * sy
+    val width = paint.measureText(text)
+    if (width > maxWidth * sx) paint.textSize *= maxWidth * sx / width
+    val baseline = cy * sy - (paint.ascent() + paint.descent()) / 2f
+    drawContext.canvas.nativeCanvas.drawText(text, cx * sx, baseline, paint)
+}
 
 private fun DrawScope.patch(
     bitmap: ImageBitmap, sx: Int, sy: Int, w: Int, h: Int,
@@ -126,9 +143,9 @@ internal fun MusiRoomMotion(part: Int, busy: Boolean, listening: Boolean, paused
         1 -> R.drawable.musi_frames_day
         else -> R.drawable.musi_frames_night
     })
-    val letters = ImageBitmap.imageResource(R.drawable.musi_room_phrases)
+    val captionPaint = remember { android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG) }
     val heart = ImageBitmap.imageResource(R.drawable.musi_mood_heart)
-    val ink = remember(part) { ColorFilter.tint(if (part == 1) Color(0xFFFFFBFF) else Color(0xFF534D60)) }
+    val ink = if (part == 1) 0xFFFFFBFF.toInt() else 0xFF534D60.toInt()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val frame = remember(part) { mutableIntStateOf(0) }
     LaunchedEffect(lifecycle, part, paused) {
@@ -161,9 +178,13 @@ internal fun MusiRoomMotion(part: Int, busy: Boolean, listening: Boolean, paused
         }
         val x = when (part) { 0 -> 161; 1 -> 463; else -> 172 }
         val y = when (part) { 0 -> 54; 1 -> 30; else -> 19 }
-        patch(letters, 0, caption * 42, 236, 42, x, y, tint = ink)
+        val label = phrases[caption]
+        val textWidth = minOf(190, label.length * 36)
+        val center = x + 99f
+        drawMusiLabel(captionPaint, label, center, y + 21f, 36f, textWidth.toFloat(), 1168f, 287f, ink)
+        val heartCenter = center.roundToInt() + textWidth / 2 + 23
         val beat = when (n % 16) { 0, 1, 3 -> 2; else -> 0 }
-        patch(heart, 0, 0, 28, 24, x + heartCenters[caption] - 14 - beat, y + 9 - beat,
+        patch(heart, 0, 0, 28, 24, heartCenter - 14 - beat, y + 9 - beat,
             28 + 2 * beat, 24 + 2 * beat)
     }
 }

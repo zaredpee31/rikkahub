@@ -59,6 +59,34 @@ private fun TabsP(list:List<String>,sel:Int,set:(Int)->Unit) {
     }
 }
 @Composable
+private fun PondAbout() {
+    var open by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Text(
+            "关于瓶中生态", fontSize = 12.sp, color = pondInk.copy(alpha = 0.76f),
+            modifier = Modifier.clip(RoundedCornerShape(12.dp))
+                .clickable(role = Role.Button) { open = true }
+                .padding(horizontal = 14.dp, vertical = 14.dp)
+        )
+    }
+    if (open) {
+        AlertDialog(
+            onDismissRequest = { open = false },
+            containerColor = paperP,
+            title = { Text("关于瓶中生态", color = pondInk, fontSize = 18.sp) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text("生态引擎原作 · 南山君", color = pondRose, fontSize = 14.sp)
+                    Spacer(Modifier.height(12.dp))
+                    Text("Required Notice: Copyright (c) 2026 南山君 (https://github.com/Zizuixixiang/cedareco)\nhttps://polyformproject.org/licenses/noncommercial/1.0.0", color = pondInk, fontSize = 12.sp, lineHeight = 19.sp)
+                }
+            },
+            confirmButton = { TextButton(onClick = { open = false }) { Text("关闭", color = pondRose) } }
+        )
+    }
+}
+
+@Composable
 internal fun PondPanel(close:()->Unit) {
     val atlas=ImageBitmap.imageResource(R.drawable.pond_fauna)
     var response by remember { mutableStateOf<JsonObject?>(null) }
@@ -138,7 +166,7 @@ internal fun PondPanel(close:()->Unit) {
                         PondBook(s,section,atlas,history)
                         if(section==3 && history.size<s.obj("annals").num("total"))ActionP("更早的年鉴",enabled=!busy){more=true;serial++}
                         LineP("画面按种群抽样，数量以记录为准。")
-                        Text("Required Notice: Copyright (c) 2026 南山君 (https://github.com/Zizuixixiang/cedareco)\nhttps://polyformproject.org/licenses/noncommercial/1.0.0",fontSize=10.sp,lineHeight=14.sp,color=pondInk)
+                        PondAbout()
                     } else if(request.isEmpty()) {
                         key(pack.strP("revision"),action) {
                             PondAssist(s,action,atlas,{action=""}) { payload ->
