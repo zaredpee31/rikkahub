@@ -192,6 +192,10 @@ fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null) {
     }
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    var showMemorySky by rememberSaveable { mutableStateOf(false) }
+    if (showMemorySky) {
+        me.rerere.rikkahub.ui.pages.memoryweb.MemorySkyDialog(onClose = { showMemorySky = false })
+    }
     val softwareKeyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
 
@@ -286,6 +290,7 @@ fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null) {
                         drawerVm = drawerVm,
                         currentConversationId = conversation.id,
                         onCloseDrawer = { scope.launch { drawerState.close() } },
+                        onOpenMemory = { showMemorySky = true },
                     )
                 }
             ) {
@@ -320,6 +325,7 @@ fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null) {
                         drawerVm = drawerVm,
                         currentConversationId = conversation.id,
                         onCloseDrawer = { scope.launch { drawerState.close() } },
+                        onOpenMemory = { showMemorySky = true },
                     )
                 }
             ) {

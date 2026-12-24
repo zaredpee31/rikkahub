@@ -113,6 +113,7 @@ fun ChatDrawerContent(
     drawerVm: ChatDrawerVM,
     currentConversationId: Uuid?,
     onCloseDrawer: () -> Unit,
+    onOpenMemory: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -328,7 +329,7 @@ fun ChatDrawerContent(
                 DrawerTool(PetCrabIcon, "养崽崽") { leave { navController.navigate(Screen.Pet) } },
                 DrawerTool(HugeIcons.Package01, "囤粮处") { leave { navController.navigate(Screen.Stash) } },
                 DrawerTool(LetterEnvelopeIcon, "信箱") { leave { navController.navigate(Screen.Letters) } },
-                DrawerTool(MemoryBookmarkIcon, "记忆") { leave { navController.navigate(Screen.MemoryWeb) } },
+                DrawerTool(MemoryBookmarkIcon, "记忆") { leave(onOpenMemory) },
                 DrawerTool(HugeIcons.BubbleChat, "积分") { leave { navController.navigate(Screen.Lutopia) } },
                 DrawerTool(HugeIcons.Moon02, "月相梦境") { leave { navController.navigate(Screen.MoonDream) } },
                 DrawerTool(HugeIcons.Settings03, stringResource(R.string.settings)) { leave { navController.navigate(Screen.Setting) } },
