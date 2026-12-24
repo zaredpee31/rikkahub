@@ -102,7 +102,14 @@ object TogetherMusic {
         } else change { it.copy(songs = rows, index = s.index - indices.count { n -> n in 0 until s.index }) }
         save()
     }
+    internal fun radioLibrary(context: Context): List<TogetherSong> {
+        val grants = context.contentResolver.persistedUriPermissions.filter { it.isReadPermission }.map { it.uri }.toSet()
+        return library.values.flatten().distinctBy { it.url }.filter {
+            it.id == "local" && it.url.startsWith("content://") && android.net.Uri.parse(it.url) in grants
+        }
+    }
     fun enable(assistant: String) {
+        if (RadioDirector.chat.isNotEmpty()) RadioDirector.stop()
         if (owner != assistant) close()
         if (!state.value.enabled) session++
         owner = assistant

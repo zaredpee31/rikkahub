@@ -120,6 +120,7 @@
       android:name=".service.ChatGenerationForegroundService"
       android:exported="false"
       android:foregroundServiceType="dataSync" />
+    <service android:name=".companion.RadioService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
     <service android:name=".companion.TogetherMusicService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
     <!-- 家里的主动消息：常驻取阿辞的消息 -->
     <service

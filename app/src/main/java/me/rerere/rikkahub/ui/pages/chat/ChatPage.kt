@@ -524,7 +524,14 @@ private fun ChatPageContent(
                                 messageId = inputState.editingMessage!!,
                             )
                         } else {
-                            vm.handleMessageSend(inputState.getContents())
+                            val outgoing = inputState.getContents()
+                            val line = (outgoing.singleOrNull() as? UIMessagePart.Text)?.text
+                            if (chatSkin?.topBar?.layout == "musi" && line != null &&
+                                me.rerere.rikkahub.companion.RadioDirector.send(assistant.id.toString(), conversation.id.toString(), line)) {
+                                inputState.clearInput()
+                                return@ChatInput
+                            }
+                            vm.handleMessageSend(outgoing)
                             scope.launch {
                                 delay(100.milliseconds)
                                 chatListState.requestScrollToItem(conversation.currentMessages.size + 5)

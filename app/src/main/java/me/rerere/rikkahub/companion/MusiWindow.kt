@@ -1,6 +1,5 @@
 package me.rerere.rikkahub.companion
 
-import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -108,7 +107,7 @@ internal fun MusiTopBar(
             val part = when (hour) { in 6..10 -> 0; in 11..17 -> 1; else -> 2 }
             MusiWindowScene(part, owner, loading)
             Box(Modifier.widthIn(max = 540.dp).fillMaxWidth()) {
-                TogetherMusicPanel(owner = owner, share = share, musi = true)
+                TogetherMusicPanel(owner = owner, share = share, musi = true, radioChat = chatId)
             }
         }
     }
@@ -150,16 +149,20 @@ private fun MusiWindowScene(part: Int, owner: String, loading: Boolean) {
 }
 
 @Composable
-internal fun MusiWindowDeck(active: Boolean, state: TogetherState, open: () -> Unit) {
+internal fun MusiWindowDeck(owner: String, chatId: String, active: Boolean, state: TogetherState, open: () -> Unit) {
     val context = LocalContext.current
     var menu by remember { mutableStateOf(false) }
-    val playing = active && (state.playing || state.loading)
+    val fm = RadioDirector.matches(owner, chatId)
+    DisposableEffect(chatId) { onDispose { RadioDirector.disarm(chatId) } }
+    val playing = if (fm) RadioDirector.running else active && (state.playing || state.loading)
     val song = if (active) state.song else null
-    val ms = if (active) state.position.coerceAtLeast(0) else 0
-    val ratio = if (active && state.duration > 0) (ms.toFloat() / state.duration).coerceIn(0f, 1f) else 0f
-    fun pending() { Toast.makeText(context, "阿辞电台尚未开播", Toast.LENGTH_SHORT).show() }
+    val ms = if (fm) RadioDirector.elapsed else if (active) state.position.coerceAtLeast(0) else 0
+    val ratio = if (fm) RadioDirector.progress.coerceIn(0f, 1f) else if (active && state.duration > 0) (ms.toFloat() / state.duration).coerceIn(0f, 1f) else 0f
+    fun broadcast() { RadioDirector.start(context, owner, chatId) }
     fun control(step: Int) {
         when {
+            fm -> RadioDirector.control(step)
+            !active && step == 0 -> broadcast()
             !active || state.songs.isEmpty() -> open()
             step == 0 -> TogetherMusic.toggle()
             else -> TogetherMusic.next(step)
@@ -185,18 +188,25 @@ internal fun MusiWindowDeck(active: Boolean, state: TogetherState, open: () -> U
             Box(Modifier.width(u * 249).fillMaxHeight().semantics { contentDescription = "$stationName，选择电台或一起听" }
                 .clickable(role = Role.Button) { menu = true }) {
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(text = { Text("阿辞电台 · 待开播") }, onClick = { menu = false; pending() })
+                    DropdownMenuItem(text = { Text(if (fm) "结束电台" else "阿辞电台 · 开播") }, onClick = {
+                        menu = false
+                        if (fm) RadioDirector.stop() else broadcast()
+                    })
                     DropdownMenuItem(text = { Text("一起听") }, onClick = { menu = false; open() })
                 }
             }
             Box(Modifier.offset(x = u * 249).width(u * 530).fillMaxHeight()
-                .clickable(role = Role.Button, onClickLabel = "打开一起听", onClick = open),
+                .clickable(role = Role.Button, onClickLabel = if (fm) "切换电台插话" else "打开一起听") {
+                    if (fm) RadioDirector.arm() else open()
+                },
                 contentAlignment = Alignment.CenterStart) {
                 if (song != null && !state.loading) {
                     Text(song.name, Modifier.padding(start = u * 15).width(u * 286), fontSize = 10.sp,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color(0xFF41464C))
                 } else {
                     val status = when {
+                        fm && RadioDirector.talkingBack -> "插话 · 点此取消"
+                        fm -> RadioDirector.title
                         !active -> "电台待开播"
                         state.loading -> "加载中"
                         else -> "点击选歌"
@@ -218,7 +228,7 @@ internal fun MusiWindowDeck(active: Boolean, state: TogetherState, open: () -> U
                 }
             }
             for (index in 0..2) {
-                val label = when (index) { 0 -> "上一首"; 1 -> if (playing) "暂停" else "播放"; else -> "下一首" }
+                val label = when (index) { 0 -> if (fm) "重播" else "上一首"; 1 -> if (playing) "暂停" else "播放"; else -> if (fm) "下一段" else "下一首" }
                 Box(Modifier.offset(x = u * (779 + index * 129)).width(u * 129).fillMaxHeight()
                     .semantics { contentDescription = label }.clickable(role = Role.Button) { control(index - 1) })
             }
