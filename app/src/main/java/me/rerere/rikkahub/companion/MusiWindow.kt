@@ -153,16 +153,6 @@ internal fun MusiWindowDeck(owner: String, chatId: String, active: Boolean, stat
     val context = LocalContext.current
     var menu by remember { mutableStateOf(false) }
     val fm = RadioDirector.matches(owner, chatId)
-    val selectBed = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null && uri.scheme == "content" && RadioDirector.matches(owner, chatId)) {
-            runCatching {
-                context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                RadioDirector.selectBed(owner, chatId, uri)
-            }.onFailure { android.widget.Toast.makeText(context, "无法读取背景音乐", android.widget.Toast.LENGTH_SHORT).show() }
-        }
-    }
     DisposableEffect(chatId) { onDispose { RadioDirector.disarm(chatId) } }
     val playing = if (fm) RadioDirector.running else active && (state.playing || state.loading)
     val song = if (active) state.song else null
@@ -198,10 +188,6 @@ internal fun MusiWindowDeck(owner: String, chatId: String, active: Boolean, stat
             Box(Modifier.width(u * 249).fillMaxHeight().semantics { contentDescription = "$stationName，选择电台或一起听" }
                 .clickable(role = Role.Button) { menu = true }) {
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    if (fm) DropdownMenuItem(text = { Text("选择背景音乐") }, onClick = {
-                        menu = false
-                        selectBed.launch(arrayOf("audio/*"))
-                    })
                     DropdownMenuItem(text = { Text(if (fm) "结束电台" else "阿辞电台 · 开播") }, onClick = {
                         menu = false
                         if (fm) RadioDirector.stop() else broadcast()

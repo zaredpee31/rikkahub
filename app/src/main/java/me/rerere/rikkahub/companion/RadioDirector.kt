@@ -119,10 +119,9 @@ private class RadioBrain(val app: Context, val owner: String, val chat: String) 
     }
 }
 
-// Existing, explicitly granted library only. No separate shelf, remote stream resolution or downloads.
+// Featured songs and the cached instrumental bed use separate players.
 private class RadioMix(private val app: Context, private val scope: CoroutineScope, private val owner: String) {
     private val bed = RadioBed(app, scope, owner)
-    fun changeBed(uri: Uri) { bed.select(uri) }
     fun stopAll() { held = true; bed.pause(); close(); bed.release() }
     private var player: MediaPlayer? = null
     private var ready = false
@@ -148,11 +147,11 @@ private class RadioMix(private val app: Context, private val scope: CoroutineSco
         if (ready) runCatching { player?.start() }.onFailure { close() }
     }
     fun choices(): List<String> = runCatching {
-        TogetherMusic.radioLibrary(app).filterNot { bed.uses(it.url) }.map { it.name }.distinct().filterNot { it == last }.shuffled().take(12)
+        TogetherMusic.radioLibrary(app).map { it.name }.distinct().filterNot { it == last }.shuffled().take(12)
     }.getOrDefault(emptyList())
     fun start(name: String) {
         if (name.isBlank() || live) return
-        val song = runCatching { TogetherMusic.radioLibrary(app).firstOrNull { it.name == name && !bed.uses(it.url) } }.getOrNull() ?: return
+        val song = runCatching { TogetherMusic.radioLibrary(app).firstOrNull { it.name == name } }.getOrNull() ?: return
         runCatching {
             val p = MediaPlayer()
             player = p
@@ -195,72 +194,61 @@ private class RadioMix(private val app: Context, private val scope: CoroutineSco
 private class RadioBed(private val app: Context, private val scope: CoroutineScope, owner: String) {
     private val prefs = app.getSharedPreferences("radio_$owner", Context.MODE_PRIVATE)
     private var player: MediaPlayer? = null
-    private var uri: Uri? = null
     private var fade: Job? = null
     private var ready = false
     private var held = true
     private var covered = false
     private var level = 0f
-    private var failed: Uri? = null
+    private var failed = false
 
-    fun uses(url: String) = uri?.toString() == url
-    fun select(next: Uri) {
-        release()
-        failed = null
-        prefs.edit().putString("bed", next.toString()).apply()
-        if (!held && !covered) prepare(next)
-    }
-    private fun source(): Uri? = runCatching {
-        val saved = prefs.getString("bed", null)?.let { Uri.parse(it) }
-        if (saved != null && saved != failed && saved.scheme == "content" &&
-            app.contentResolver.persistedUriPermissions.any { it.isReadPermission && it.uri == saved }) saved
-        else TogetherMusic.radioLibrary(app).firstOrNull { it.url != failed?.toString() }?.let { Uri.parse(it.url) }
-    }.getOrNull()
+    // Preloaded CC0 bed, available even on the first launch with an empty library.
     fun resume(song: Boolean) {
+        val restart = held || covered
         held = false
         covered = song
-        if (!song) {
-            if (player == null) source()?.let { prepare(it) }
-            else if (ready) ramp(true)
-        }
+        if (song) return
+        if (player == null) prepare() else if (ready && restart) ramp(true)
     }
     fun featured(song: Boolean) {
         if (covered == song) return
         covered = song
         if (held) return
-        if (!song && player == null) source()?.let { prepare(it) }
-        else if (ready) ramp(!song)
+        if (!song && player == null) prepare() else if (ready) ramp(!song)
     }
-    private fun prepare(next: Uri) {
-        if (next.scheme != "content" || player != null) return
-        uri = next
+    private fun prepare() {
+        if (failed || player != null) return
         runCatching {
             val p = MediaPlayer()
             player = p
             p.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
                 .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-            p.setOnErrorListener { _, _, _ -> if (player === p) fail(next); true }
+            p.setOnErrorListener { _, _, _ -> if (player === p) fail(); true }
             p.setOnPreparedListener {
                 if (player === p) runCatching {
                     p.isLooping = true
                     p.setVolume(0f, 0f)
+                    val saved = prefs.getInt("instrumental_offset", -1)
+                    val end = (p.duration - 10000).coerceAtLeast(1)
+                    val offset = if (saved in 0 until end) saved else kotlin.random.Random.nextInt(end)
+                    p.seekTo(offset)
                     ready = true
                     if (!held && !covered) ramp(true)
                     Unit
-                }.onFailure { fail(next) }
+                }.onFailure { fail() }
             }
-            p.setDataSource(app, next)
+            requireNotNull(app.resources.openRawResourceFd(R.raw.radio_underscore)).use { fd ->
+                p.setDataSource(fd.fileDescriptor, fd.startOffset, fd.length)
+            }
             p.prepareAsync()
-        }.onFailure { fail(next) }
+        }.onFailure { fail() }
     }
-    private fun fail(next: Uri) {
-        failed = next
+    private fun fail() {
+        failed = true
         release()
-        if (!held) android.widget.Toast.makeText(app, "背景音乐无法播放，请重新选择", android.widget.Toast.LENGTH_SHORT).show()
+        if (!held) android.widget.Toast.makeText(app, "电台背景音乐播放失败", android.widget.Toast.LENGTH_SHORT).show()
     }
     private fun ramp(up: Boolean) {
         val p = player ?: return
-        val current = uri ?: return
         fade?.cancel()
         val initial = level
         val target = if (up) 0.5f else 0f
@@ -275,7 +263,7 @@ private class RadioBed(private val app: Context, private val scope: CoroutineSco
                 }
                 if (!up && player === p && p.isPlaying) p.pause()
             } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { if (player === p) fail(current) }
+            catch (_: Exception) { if (player === p) fail() }
         }
     }
     fun pause() {
@@ -285,7 +273,11 @@ private class RadioBed(private val app: Context, private val scope: CoroutineSco
     }
     fun release() {
         fade?.cancel(); fade = null
-        val old = player; player = null; ready = false; uri = null; level = 0f
+        val old = player
+        if (old != null && ready && !failed) runCatching {
+            prefs.edit().putInt("instrumental_offset", old.currentPosition).apply()
+        }
+        player = null; ready = false; level = 0f
         old?.release()
     }
 }
@@ -320,9 +312,6 @@ internal object RadioDirector {
     var talkingBack by mutableStateOf(false)
         private set
     fun matches(who: String, id: String) = chat == id && owner == who && id.isNotBlank()
-    fun selectBed(who: String, id: String, uri: Uri) {
-        if (matches(who, id)) mix?.changeBed(uri)
-    }
     fun arm() { if (running) talkingBack = !talkingBack }
     fun disarm(id: String) { if (chat == id) talkingBack = false }
     fun start(context: Context, who: String, id: String) {
