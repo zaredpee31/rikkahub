@@ -81,7 +81,7 @@ internal fun KuiPanel(close: () -> Unit) {
                             val req = runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrNull() ?: return@launch
                             val serial = req["serial"]?.jsonPrimitive?.intOrNull ?: return@launch
                             val body = buildJsonObject {
-                                for (k in listOf("cmd", "rev", "who")) req[k]?.let { put(k, it) }
+                                for (k in listOf("cmd", "rev", "who", "price")) req[k]?.let { put(k, it) }
                                 put("id", UUID.randomUUID().toString())
                             }
                             val res = try {
