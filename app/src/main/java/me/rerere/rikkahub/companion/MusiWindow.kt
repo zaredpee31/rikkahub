@@ -97,7 +97,8 @@ internal fun MusiTopBar(
 private fun MusiWindowScene(part: Int, owner: String, loading: Boolean) {
     var journalOpen by remember { mutableStateOf(false) }
     if (journalOpen) PocketDialog { journalOpen = false }
-    val context = LocalContext.current
+    var pondOpen by remember { mutableStateOf(false) }
+    if (pondOpen) PondPanel { pondOpen = false }
     val listening by remember(owner) {
         TogetherMusic.state.map { it.enabled && it.playing && TogetherMusic.owner == owner }
             .distinctUntilChanged()
@@ -122,8 +123,8 @@ private fun MusiWindowScene(part: Int, owner: String, loading: Boolean) {
             .semantics { contentDescription = if (unread) "口袋手帐，有新内容" else "口袋手帐" }
             .clickable(role = Role.Button) { journalOpen = true })
         Box(Modifier.offset(x = u * 904, y = u * 78).size(u * 146, u * 148)
-            .semantics { contentDescription = "鱼缸，池塘尚未接入" }
-            .clickable(role = Role.Button) { Toast.makeText(context, "池塘尚未接入", Toast.LENGTH_SHORT).show() })
+            .semantics { contentDescription = "打开小葵的池塘" }
+            .clickable(role = Role.Button) { pondOpen = true })
     }
 }
 
