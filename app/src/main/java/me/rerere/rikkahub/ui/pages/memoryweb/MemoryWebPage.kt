@@ -30,7 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import me.rerere.rikkahub.ui.components.nav.BackButton
 
-private const val MEMORY_URL = "https://ombre.43-166-23-196.sslip.io/lite/sky-ac.html"
+private const val MEMORY_URL = "https://ombre.43-166-23-196.sslip.io/lite/"
 const val MOON_URL = "https://43-166-23-196.sslip.io/moon/"  // 月相梦境，有登录口令（用户名 aoi）
 const val LUTOPIA_URL = "https://phos.43-166-23-196.sslip.io/"  // 侧边栏这个按钮现在开 Phosphene 积分
 
