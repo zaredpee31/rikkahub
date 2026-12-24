@@ -117,6 +117,8 @@ internal fun MusiTopBar(
 private fun MusiWindowScene(part: Int, owner: String, loading: Boolean) {
     var journalOpen by remember { mutableStateOf(false) }
     if (journalOpen) PocketDialog { journalOpen = false }
+    var kuiOpen by remember { mutableStateOf(false) }
+    if (kuiOpen) KuiPanel { kuiOpen = false }
     var pondOpen by remember { mutableStateOf(false) }
     if (pondOpen) PondPanel { pondOpen = false }
     val listening by remember(owner) {
@@ -142,6 +144,11 @@ private fun MusiWindowScene(part: Int, owner: String, loading: Boolean) {
         Box(Modifier.offset(x = u * (bookX - 20), y = u * (bookY - 16)).size(u * 164, u * 156)
             .semantics { contentDescription = if (unread) "口袋手帐，有新内容" else "口袋手帐" }
             .clickable(role = Role.Button) { journalOpen = true })
+        val kuiX = when (part) { 0 -> 652; 1 -> 390; else -> 240 }
+        val kuiY = when (part) { 0 -> 104; 1 -> 109; else -> 74 }
+        Box(Modifier.offset(x = u * kuiX, y = u * kuiY).size(u * 136, u * 148)
+            .semantics { contentDescription = "养小葵" }
+            .clickable(role = Role.Button) { kuiOpen = true })
         Box(Modifier.offset(x = u * 904, y = u * 78).size(u * 146, u * 148)
             .semantics { contentDescription = "打开小葵的池塘" }
             .clickable(role = Role.Button) { pondOpen = true })
