@@ -88,6 +88,10 @@ fun HomeWebPage(title: String, url: String) {
                         // 让输入框能拿到焦点、弹出键盘
                         isFocusable = true
                         isFocusableInTouchMode = true
+                        // Fetch the current memory UI even when the WebView has a fresh cached copy.
+                        if (url == MEMORY_URL) {
+                            settings.cacheMode = android.webkit.WebSettings.LOAD_NO_CACHE
+                        }
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
                         settings.setSupportMultipleWindows(true)
