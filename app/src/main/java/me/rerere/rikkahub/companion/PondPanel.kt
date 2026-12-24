@@ -41,15 +41,15 @@ private suspend fun pondCall(body:JsonObject)=StashApi.call("POST","pond",body)
 
 @Composable
 private fun LineP(label:String, strong:Boolean=false) {
-    Text(label,color=if(strong) pondRose else pondInk,fontSize=14.sp,lineHeight=21.sp,
-        fontWeight=if(strong) FontWeight.SemiBold else FontWeight.Normal,modifier=Modifier.padding(vertical=4.dp))
+    Text(label,color=if(strong) pondRose else pondInk,fontSize=12.sp,lineHeight=17.sp,
+        fontWeight=if(strong) FontWeight.SemiBold else FontWeight.Normal,modifier=Modifier.padding(vertical=2.dp))
 }
 @Composable
 private fun ActionP(label:String,modifier:Modifier=Modifier,active:Boolean=false,enabled:Boolean=true,tap:()->Unit) {
     val shape=RoundedCornerShape(12.dp)
     Box(modifier.clip(shape).background(if(active) pondTint else Color.Transparent)
-        .clickable(enabled=enabled,role=Role.Button,onClick=tap).heightIn(min=44.dp).padding(horizontal=6.dp),contentAlignment=Alignment.Center){
-        Text(label,color=if(!enabled) Color.Gray else if(active) pondRose else pondInk,fontSize=14.sp)
+        .clickable(enabled=enabled,role=Role.Button,onClick=tap).heightIn(min=40.dp).padding(horizontal=6.dp),contentAlignment=Alignment.Center){
+        Text(label,color=if(!enabled) Color.Gray else if(active) pondRose else pondInk,fontSize=12.sp,lineHeight=17.sp)
     }
 }
 @Composable
@@ -63,20 +63,20 @@ private fun PondAbout() {
     var open by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Text(
-            "关于瓶中生态", fontSize = 12.sp, color = pondInk.copy(alpha = 0.76f),
+            "关于瓶中生态", fontSize = 11.sp, lineHeight = 15.sp, color = pondInk.copy(alpha = 0.76f),
             modifier = Modifier.clip(RoundedCornerShape(12.dp))
                 .clickable(role = Role.Button) { open = true }
-                .padding(horizontal = 14.dp, vertical = 14.dp)
+                .padding(horizontal = 14.dp, vertical = 10.dp)
         )
     }
     if (open) {
         AlertDialog(
             onDismissRequest = { open = false },
             containerColor = paperP,
-            title = { Text("关于瓶中生态", color = pondInk, fontSize = 18.sp) },
+            title = { Text("关于瓶中生态", color = pondInk, fontSize = 15.sp) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Text("生态引擎原作 · 南山君", color = pondRose, fontSize = 14.sp)
+                    Text("生态引擎原作 · 南山君", color = pondRose, fontSize = 12.sp)
                     Spacer(Modifier.height(12.dp))
                     Text("Required Notice: Copyright (c) 2026 南山君 (https://github.com/Zizuixixiang/cedareco)\nhttps://polyformproject.org/licenses/noncommercial/1.0.0", color = pondInk, fontSize = 12.sp, lineHeight = 19.sp)
                 }
@@ -135,10 +135,10 @@ internal fun PondPanel(close:()->Unit) {
     }
     fun back(){if(action.isNotEmpty() && request.isEmpty())action="" else close()}
     Dialog(onDismissRequest={back()},properties=DialogProperties(usePlatformDefaultWidth=false)) {
-        Column(Modifier.widthIn(max=500.dp).fillMaxWidth().fillMaxHeight(.9f).padding(horizontal=12.dp)
+        Column(Modifier.widthIn(max=500.dp).fillMaxWidth().padding(horizontal=12.dp,vertical=24.dp)
             .clip(RoundedCornerShape(20.dp)).background(paperP).border(1.dp,Color(0xFFAC91AB),RoundedCornerShape(20.dp)).padding(12.dp)) {
             Row(verticalAlignment=Alignment.CenterVertically) {
-                Text("小葵的池塘",Modifier.weight(1f),color=pondInk,fontWeight=FontWeight.Bold,fontSize=18.sp)
+                Text("小葵的池塘",Modifier.weight(1f),color=pondInk,fontWeight=FontWeight.Bold,fontSize=15.sp,lineHeight=20.sp)
                 if(action.isEmpty() || request.isNotEmpty()) ActionP(if(request.isEmpty()) "刷新" else "重试确认",enabled=!busy){serial++}
                 ActionP("关闭"){close()}
             }
@@ -148,7 +148,7 @@ internal fun PondPanel(close:()->Unit) {
             val pack=response
             if(pack!=null){
                 val s=pack.obj("data")
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                Column(Modifier.weight(1f,fill=false).verticalScroll(rememberScrollState())) {
                     if(action.isEmpty() && request.isEmpty()) {
                         Row(verticalAlignment=Alignment.CenterVertically) {
                             Box(Modifier.weight(1f)){ LineP("${s.strP("season")} · 第 ${s.num("day")} 天　${s.strP("weather")}  ${s.obj("environment").strP("water_temp")} ℃") }
@@ -161,11 +161,10 @@ internal fun PondPanel(close:()->Unit) {
                             val name=missions[id]?.label ?: return@forEach
                             ActionP("一起帮忙 · $name",Modifier.fillMaxWidth(),true,!busy && problem.isBlank()){status="";action=id}
                         }
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(5.dp))
                         TabsP(listOf("种群","图鉴","访客","年鉴"),section){section=it}
                         PondBook(s,section,atlas,history)
                         if(section==3 && history.size<s.obj("annals").num("total"))ActionP("更早的年鉴",enabled=!busy){more=true;serial++}
-                        LineP("画面按种群抽样，数量以记录为准。")
                         PondAbout()
                     } else if(request.isEmpty()) {
                         key(pack.strP("revision"),action) {
@@ -192,7 +191,8 @@ private fun PondBook(s:JsonObject,page:Int,atlas:ImageBitmap,history:List<String
     when(page){
         0,1 -> {
             val entries=folio.rowsP("species");val items=if(page==0) pop.keys.toList() else entries.map { it.strP("name") }
-            LineP(if(page==0) "池里有 ${items.size} 种 · 点图看记录" else "常住图鉴 ${items.size} / ${codex.obj("species_count").num("total")}",true)
+            if(page==1) LineP("常住图鉴 ${items.size} / ${codex.obj("species_count").num("total")}",true)
+            else if(items.isNotEmpty()) LineP("共 ${items.size} 种",true)
             items.chunked(3).forEach { row ->
                 Row(Modifier.fillMaxWidth()) {
                     row.forEach { n ->
@@ -207,7 +207,6 @@ private fun PondBook(s:JsonObject,page:Int,atlas:ImageBitmap,history:List<String
                     LineP("$picked · ${rec.strP("unlock_text")} · 最高 ${rec.num("historical_peak")} · 归零 ${rec.num("extinct_count")} 次",true)
                 }
             }
-            if(items.isEmpty())LineP("清水一池，还在等第一个住客。")
             if(page==0){
                 val env=s.obj("environment");LineP("溶氧 ${env.obj("dissolved_oxygen").strP("value")}　营养盐 ${env.obj("nutrients").strP("value")}　浑浊度 ${env.strP("turbidity")}")
                 s.rowsP("settlers").forEach {LineP("${it.strP("label")} · ${it.strP("status")} · ${it.strP("health")} · 已住 ${it.num("days_alive")} 天")}
