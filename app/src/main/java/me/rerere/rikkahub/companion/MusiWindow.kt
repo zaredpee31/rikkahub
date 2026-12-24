@@ -127,7 +127,7 @@ private fun MusiWindowScene(part: Int, owner: String, loading: Boolean) {
         val u = maxWidth / 1168f
         MusiRoomMotion(part, loading, listening, journalOpen, Modifier.fillMaxSize())
         // Keep the journal in the room. Its hit target also covers the NEW tab.
-        val bookX = when (part) { 0 -> 471; 1 -> 305; else -> 518 }
+        val bookX = when (part) { 0 -> 471; 1 -> 252; else -> 518 }
         val bookY = when (part) { 0 -> 139; 1 -> 82; else -> 71 }
         if (part == 0) {
             Image(painterResource(R.drawable.musi_pocket_table), null,
