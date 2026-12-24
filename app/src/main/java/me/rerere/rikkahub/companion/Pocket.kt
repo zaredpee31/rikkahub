@@ -4,6 +4,7 @@ import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -13,6 +14,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -82,7 +84,7 @@ internal object PocketBadge {
     if(pic!=null) Image(pic,row.s("title"),mod,contentScale=ContentScale.Crop)
     else Box(mod,contentAlignment=Alignment.Center) {
         Text(when {failed->"重新载入"; job=="failed"->"已收好原文"; job=="done"->"翻找中…"; else->"正在画…"},
-            if(failed) Modifier.clickable{tries++} else Modifier,color=denim,fontFamily=script,fontSize=15.sp)
+            if(failed) Modifier.clickable{tries++} else Modifier,color=denim,fontFamily=script,fontSize=12.sp,lineHeight=17.sp)
     }
 }
 
@@ -103,13 +105,15 @@ internal object PocketBadge {
         }
         fun tap(x:Int,y:Int,w:Int,h:Int,label:String,dest:String)=pos(x,y,w,h).clickable(onClickLabel=label){open(dest)}
         Image(painterResource(R.drawable.pocket_page),null,Modifier.fillMaxSize(),contentScale=ContentScale.FillBounds)
-        ink("口袋手帐",110,46,292,90,56)
-        ink("小葵，",154,204,139,68,42,berry)
-        ink(date.drop(5).replace('-','.'),284,208,107,60,31,brown,true)
-        ink(note?.s("body")?.trim()?.removePrefix("小葵，")?.removeSuffix("阿辞")?.trim()?.ifEmpty { "翻开便签" } ?: "这里还空着",155,280,233,342,40,n=6)
-        if(note!=null)ink("阿辞",265,650,111,78,43,berry,true)
+        ink("口袋手帐",110,46,292,90,48)
+        ink("小葵，",144,204,139,68,36,berry)
+        ink(date.drop(5).replace('-','.'),273,208,107,60,29,brown,true)
+        val preview=note?.s("body")?.trim()?.removePrefix("小葵，")?.removeSuffix("阿辞")
+            ?.lineSequence()?.map { it.trim() }?.filter { it.isNotEmpty() }?.joinToString("")
+        ink(preview?.ifEmpty { "翻开便签" } ?: "这里还空着",144,280,237,342,32,n=8)
+        if(note!=null)ink("阿辞",265,650,111,78,36,berry,true)
         Box(tap(124,166,276,613,"翻开便签",note?.s("id") ?: "note"))
-        ink("带回物",452,169,163,85,44,denim,true)
+        ink("带回物",452,169,163,85,38,denim,true)
         Box(tap(422,121,420,145,"全部带回物","gift"))
         val first=gifts.firstOrNull()
         if(first!=null) {
@@ -119,7 +123,7 @@ internal object PocketBadge {
                 ink(first.s("title"),15,199,290,46,33,denim,true)
             }
         } else {
-            ink("等一件惊喜",468,363,325,75,37,denim,true)
+            ink("等一件惊喜",468,363,325,75,33,denim,true)
             Box(tap(447,285,375,300,"带回物","gift"))
         }
         gifts.getOrNull(1)?.let { g ->
@@ -129,19 +133,19 @@ internal object PocketBadge {
                 ink(g.s("title"),127,12,200,90,34,berry,true,2)
             }
         }
-        ink("这几天",145,859,218,76,51,brown,true)
+        ink("这几天",145,859,218,76,44,brown,true)
         Box(tap(95,826,305,118,"全部生活记录","life"))
         val xs=listOf(518,566,614,661,709,757,805)
         val start=LocalDate.parse(book.s("start"))
         xs.forEachIndexed { i,x -> ink("一二三四五六日"[i].toString(),x-23,908,46,60,31,if(start.plusDays(i.toLong()).toString()==today) berry else denim,true) }
         lines.forEachIndexed { i,r ->
             val y=993+64*i
-            ink(r.s("title"),137,y-39,352,55,38)
+            ink(r.s("title"),130,y-39,359,55,32)
             val x=xs[r.s("day").toInt().coerceIn(0,6)]
             Image(painterResource(listOf(R.drawable.pocket_blue,R.drawable.pocket_orange,R.drawable.pocket_sage)[i%3]),null,pos(x-13,y-13,27,27))
             Box(tap(116,y-42,718,64,r.s("title"),r.s("id")))
         }
-        ink("翻翻以前的日子",295,1486,514,95,44,brown,true)
+        ink("翻翻以前的日子",295,1486,514,95,38,brown,true)
         Box(tap(261,1470,607,128,"翻翻以前的日子","archive"))
     }
 }
@@ -152,14 +156,13 @@ internal object PocketBadge {
     val nonce=remember(id,draft){UUID.randomUUID().toString()}
     val comments=row.rows("replies")
     LaunchedEffect(id,comments.size){if(comments.lastOrNull()?.s("body")==draft.trim())draft=""}
-    Column(Modifier.fillMaxWidth().padding(horizontal=24.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
-        Text(row.s("date")+"   "+row.s("time"),color=berry,fontFamily=script,fontSize=19.sp)
-        Text(row.s("title"),color=brown,fontSize=27.sp,fontFamily=script)
+    Column(Modifier.fillMaxWidth().padding(horizontal=18.dp,vertical=10.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+        Text(row.s("date")+"   "+row.s("time"),color=berry,fontFamily=script,fontSize=12.sp,lineHeight=17.sp)
+        Text(row.s("title"),color=brown,fontSize=18.sp,lineHeight=24.sp,fontFamily=script)
         if(gift) {
             Art(row,Modifier.fillMaxWidth().aspectRatio(1.6f))
-            if(row.s("job")=="done") Text("手帐插画 · 非原文配图",color=denim,fontSize=13.sp)
-            Text("原出处："+row.s("body"),color=denim,fontSize=14.sp)
-            Text(row.s("content"),color=brown,fontFamily=script,fontSize=18.sp,lineHeight=28.sp)
+            Text("原出处："+row.s("body"),color=denim,fontSize=12.sp,lineHeight=18.sp)
+            Text(row.s("content"),color=brown,fontFamily=script,fontSize=15.sp,lineHeight=23.sp)
             val link=row.s("url")
             if(link.startsWith("https://")||link.startsWith("http://"))TextButton(onClick={runCatching{uri.openUri(link)}}){Text("看原文",color=denim)}
             val folders=book.rows("folders")
@@ -168,13 +171,12 @@ internal object PocketBadge {
                 TextButton(onClick={moving=false;save("move",mapOf("id" to id,"folder" to ""))}){Text("待归仓",color=brown)}
                 folders.forEach { f -> TextButton(onClick={moving=false;save("move",mapOf("id" to id,"folder" to f.s("id")))}){Text(f.s("path"),color=brown)} }
             }
-        } else Text(row.s("body"),fontFamily=script,color=brown,fontSize=22.sp,lineHeight=34.sp)
-        comments.forEach { m -> Text((if(m.s("who")=="ai") "阿辞：" else "小葵：")+m.s("body"),color=brown,fontFamily=script,fontSize=17.sp) }
+        } else Text(row.s("body"),fontFamily=script,color=brown,fontSize=16.sp,lineHeight=25.sp)
+        comments.forEach { m -> Text((if(m.s("who")=="ai") "阿辞：" else "小葵：")+m.s("body"),color=brown,fontFamily=script,fontSize=14.sp,lineHeight=21.sp) }
         if(row.s("kind")!="life") {
             OutlinedTextField(draft,{if(it.length<=1000)draft=it},Modifier.fillMaxWidth(),enabled=!busy,placeholder={Text("留句话…",color=brown)},textStyle=androidx.compose.material3.LocalTextStyle.current.copy(color=brown,fontFamily=script))
             TextButton(enabled=!busy&&draft.isNotBlank(),onClick={save("reply",mapOf("id" to id,"body" to draft.trim(),"nonce" to nonce))}){Text("夹进这一页",color=berry)}
         }
-        Spacer(Modifier.height(50.dp))
     }
 }
 
@@ -202,17 +204,36 @@ internal object PocketBadge {
         }
     }
     Dialog(onDismissRequest={back()},properties=DialogProperties(usePlatformDefaultWidth=false)) {
-        Column(Modifier.fillMaxSize().background(paper).safeDrawingPadding().imePadding()) {
-            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                TextButton(onClick={back()}){Text(if(page.isEmpty()&&week.isEmpty())"回聊天" else "返回",color=brown)}
-                Spacer(Modifier.weight(1f))
-                if(cur!=null)Text(cur.s("start").drop(5).replace('-','.')+" — "+LocalDate.parse(cur.s("start")).plusDays(6).toString().drop(5).replace('-','.'),color=denim,fontFamily=script,fontSize=18.sp)
-                Spacer(Modifier.weight(1f));TextButton(onClick={refresh++}){Text("刷新",color=denim)}
+        val cover = RoundedCornerShape(20.dp)
+        Column(
+            Modifier.widthIn(max = 436.dp).fillMaxWidth().imePadding()
+                .padding(horizontal = 12.dp, vertical = 20.dp)
+                .clip(cover).background(paper).border(1.dp, Color(0xFFBEAB9D), cover)
+        ) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                val side = Modifier.width(56.dp).heightIn(min = 42.dp)
+                Box(side.clickable { back() }, contentAlignment = Alignment.Center) {
+                    Text(if (page.isEmpty() && week.isEmpty()) "关闭" else "返回", color = brown,
+                        fontSize = 12.sp, lineHeight = 17.sp)
+                }
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    if (cur != null) {
+                        val start = LocalDate.parse(cur.s("start"))
+                        val range = listOf(start, start.plusDays(6)).joinToString(" — ") {
+                            it.toString().drop(5).replace('-', '.')
+                        }
+                        Text(range, color = denim, fontFamily = script, fontSize = 15.sp,
+                            lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                Box(side.clickable { refresh++ }, contentAlignment = Alignment.Center) {
+                    Text("刷新", color = denim, fontSize = 12.sp, lineHeight = 17.sp)
+                }
             }
             if(err.isNotBlank())TextButton(onClick={refresh++}){Text(err,color=berry)}
             if(cur==null){if(err.isBlank())LinearProgressIndicator(Modifier.fillMaxWidth())}
             else key(page,week){
-                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), horizontalAlignment=Alignment.CenterHorizontally){
+                Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()), horizontalAlignment=Alignment.CenterHorizontally){
                     if(page.isEmpty()) {
                         Spread(cur,::open)
                         if(cur.s("previous").isNotBlank() && cur.rows().isEmpty()) {
@@ -221,9 +242,9 @@ internal object PocketBadge {
                     }
                     else if(page in listOf("note","gift","life","archive")) {
                         val rows=cur.rows().filter{page=="archive"||it.s("kind")==page}
-                        Text(when(page){"note"->"便签";"gift"->"带回物";"life"->"这几天";else->"这一周"},fontFamily=script,fontSize=28.sp,color=brown)
+                        Text(when(page){"note"->"便签";"gift"->"带回物";"life"->"这几天";else->"这一周"},modifier=Modifier.padding(vertical=8.dp),fontFamily=script,fontSize=18.sp,lineHeight=24.sp,color=brown)
                         if(rows.isEmpty())Text("这一页还空着",Modifier.padding(20.dp),color=denim)
-                        rows.forEach { r -> Text(r.s("date").drop(5)+"   "+(if(r.s("kind")=="note")r.s("body").take(22) else r.s("title")),Modifier.fillMaxWidth().clickable{open(r.s("id"))}.padding(horizontal=25.dp,vertical=15.dp),fontFamily=script,fontSize=21.sp,color=brown) }
+                        rows.forEach { r -> Text(r.s("date").drop(5)+"   "+(if(r.s("kind")=="note")r.s("body").take(22) else r.s("title")),Modifier.fillMaxWidth().clickable{open(r.s("id"))}.padding(horizontal=18.dp,vertical=10.dp),fontFamily=script,fontSize=15.sp,lineHeight=22.sp,color=brown) }
                         if(page=="archive") {
                             if(cur.s("previous").isNotBlank())TextButton(onClick={jump(cur.s("previous"))}){Text("往前一周",color=berry)}
                             if(week.isNotEmpty()) {
