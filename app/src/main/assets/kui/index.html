@@ -98,6 +98,10 @@ function PX(c,a,b,w,h){x.fillStyle=c;x.fillRect(a|0,b|0,Math.max(1,w||1)|0,Math.
 function rnd(s){s=Math.sin(s*12.9898+78.233)*43758.5453;return s-Math.floor(s)}
 const P={r:'#e8574a',R:'#ff9a86',d:'#b33a32',g:'#5aa64b',G:'#3b7a33',w:'#fbf3e4',W:'#ffffff',k:'#dcc8aa',y:'#f6c94a',Y:'#fbe08a',o:'#d97757',K:'#2b211e',h:'#e9a8a0',b:'#8c6239',B:'#6b4423',p:'#f6b9a0',Q:'#e09a7b',c:'#f0e6d2',s:'#cfd8dc',e:'#efe3c8',n:'#a8714f',m:'#f4a0b4',t:'#7fa6bd',u:'#4a3b36',v:'#c9b9a6',l:'#9bc96b',f:'#fff8ec'};
 const SP={
+corn:["...yy...","..yYyy..","..YyYy..",".gyYyyg.",".gYyYgg.","..gygg..","...gg..."],
+carrot:["....g.g.","....gg..","..oooo..","..ooyo..",".ooood..",".oood...",".od....."],
+potato:["........","..kkkk..",".keekkk.",".kknkkk.",".kkkkkn.","..nknn.."],
+ingredient:["..ggg...","...g....",".yyyyyy.","yYyyyyyo","yyyyyyyo",".yyyyyo.","..oooo.."],
 tomato:["...gG...","..gGGg..",".rrggrr.","rrRrrrrr","rRrrrrrr","rrrrrrrd",".rrrrrd.","..dddd.."],
 egg:["..ww..",".wWww.","wWwwww","wwwwww","wwwwwk",".wwwk.","..kk.."],
 garlic:["..ll..","..cc..",".cccc.","cccccc","cccccc",".cccc."],
@@ -137,7 +141,10 @@ for(let i=0;i<n;i++){const a=(rnd(i+1)-.5)*w,b=-rnd(i+7)*6+(jit?((i+jit)%3-1):0)
 const m=Math.floor(17*k);for(let i=0;i<m;i++){const a=(rnd(i+31)-.5)*w*.9,b=-rnd(i+57)*5+(jit?((i+jit)%2):0);PX(i%2?L.accent:L.dark,cx+a,cy+b,3,3)}
 if(k>.75&&L.garnish)for(let i=0;i<10;i++)PX(L.garnish,cx+(rnd(i+91)-.5)*w*.8,cy-2-rnd(i+73)*5,1,1)}
 function dishOn(cx,cy,k,D){const L=D.look;k=Math.max(0,Math.min(1,k));if(k<=0)return;
-if(L.kind==='strands'){for(let i=0;i<Math.floor(11*k);i++)strand(cx-20+rnd(i+2)*6,cy-9+i*1.7,i,0,L.main,L.light);
+if(L.kind==='soup'){
+ blob(cx,cy,52*k,15*k,'#fffdf3','#96bccc');blob(cx,cy-4,50*k,10*k,'#fffdf3','#e9f4f6');blob(cx,cy-4,45*k,8*k,L.light,L.main);
+ for(let i=0;i<Math.floor(13*k);i++)PX(i%3?L.garnish:L.accent,cx-16+rnd(i+2)*30,cy-7+rnd(i+8)*5,3,2)
+}else if(L.kind==='strands'){for(let i=0;i<Math.floor(11*k);i++)strand(cx-20+rnd(i+2)*6,cy-9+i*1.7,i,0,L.main,L.light);
 for(let i=0;i<Math.floor(13*k);i++)PX(i%2?L.accent:L.dark,cx+(rnd(i+41)-.5)*40,cy-7+rnd(i+13)*12,3,3);
 if(k>.75&&L.garnish)for(let i=0;i<8;i++)PX(L.garnish,cx+(rnd(i+9)-.5)*36,cy-8+rnd(i+71)*12,2,1)}
 else if(L.kind==='roast'){blob(cx,cy-3,36*k,19*k,L.light,L.main);blob(cx,cy-6,22*k,9*k,L.light,L.main);
@@ -149,8 +156,8 @@ if(k>.8&&L.garnish)for(let i=0;i<8;i++)PX(L.garnish,cx+(rnd(i+17)-.5)*42,cy-11+r
 else pileDish(cx,cy,52,k,L,0)}
 function sc_idle(t,p,D){board();const ing=D.ing;for(let i=0;i<Math.min(4,ing.length);i++)spr(ing[i].sp,44+i*16,90,2)}
 function sc_pick(t,p,D){board();const ing=D.ing;for(let i=0;i<ing.length;i++){const at=10+i*20;if(t>at){const fall=Math.max(0,at+9-t)*3;spr(ing[i].sp,40+(i%4)*24,(i>3?104:86)-fall,2)}}}
-function sc_chop(t,p,D){board();const L=D.look,n=Math.floor(p*13);
-if(p<.95)spr(D.ing[0].sp,42,88,2);
+function sc_chop(t,p,D,st){board();const L=D.look,n=Math.floor(p*13);
+if(p<.95)spr(D.ing[D.homemade?st.use[0]:0].sp,42,88,2);
 for(let i=0;i<n;i++){const px=68+rnd(i+3)*30,py=90+rnd(i+11)*12;PX(L.dark,px,py+1,5,3);PX(L.main,px,py,5,3);PX(L.light,px+1,py+1,2,1)}
 const ky=(t%10)<5?70:80;PX('#4a3b36',59,ky-8,3,8);PX('#d9dde2',58,ky,5,14);PX('#ffffff',58,ky,1,14)}
 function sc_whisk(t,p,D){PX('#7fa6bd',54,96,52,10);PX('#a9cbe0',50,92,60,5);PX(D.look.liquid||'#f6c94a',54,94,52,4);
@@ -173,7 +180,9 @@ function sc_pot(t,p,D){stove(t);
 PX('#8e9aa0',42,60,76,26);PX('#b9c4c9',40,56,80,6);PX('#6f7a80',40,82,80,4);PX('#cfd8dc',120,62,10,4);
 PX('#cfe6f2',46,62,68,20);
 for(let i=0;i<8;i++){const by=78-((t*.6+i*9)%17);PX('#ffffff',52+i*8+Math.sin((t+i*20)/9)*2,by,2,2)}
-if(p>.25)for(let i=0;i<Math.floor(12*p);i++)strand(48+rnd(i+2)*8,63+rnd(i+5)*15,i,t,D.look.noodle||'#f3d27a','#e6c070');
+if(D.homemade&&D.look.kind!=='strands'){
+ for(let i=0;i<Math.floor(16*p);i++)PX(i%4?D.look.main:D.look.garnish,48+rnd(i+4)*59,63+rnd(i+21)*12+Math.sin(t*.12+i)*2,4,3)
+}else if(p>.25)for(let i=0;i<Math.floor(12*p);i++)strand(48+rnd(i+2)*8,63+rnd(i+5)*15,i,t,D.look.noodle||'#f3d27a','#e6c070');
 steam(t,58,54)}
 function sc_wok(t,p,D){stove(t);
 PX('#2b2523',40,64,80,10);PX('#4a403c',38,62,84,3);PX('#2b2523',120,66,22,3);PX('#6b5d57',140,65,10,5);
@@ -195,7 +204,9 @@ PX('#e9a8a0',126,34,9,4);PX('#d97757',20,34,6,4)}
 function sc_plate(t,p,D){plate();dishOn(80,96,Math.min(1,p*1.3),D);steam(t,64,88)}
 function sc_serve(t,p,D){plate();dishOn(80,96,1,D);steam(t,64,88);
 for(let i=0;i<3;i++){const hy=52-((t*.5+i*15)%40);if(hy>8)spr('heart',28+i*9+Math.sin((t+i*30)/12)*3,hy,1)}}
-const SCN={pick:sc_pick,chop:sc_chop,whisk:sc_whisk,knead:sc_knead,shape:sc_shape,rub:sc_rub,roll:sc_roll,pot:sc_pot,wok:sc_wok,pan:sc_pan,oven:sc_oven,plate:sc_plate,serve:sc_serve};
+function sc_steam(t,p,D){stove(t);PX('#956043',39,60,82,24);PX('#e5b273',37,57,86,6);PX('#d39655',39,68,82,10);
+ dishOn(80,57,Math.min(1,p*2),D);const y=48-Math.max(0,p-.55)*60;PX('#ca8443',36,y,88,7);PX('#ebba7d',41,y-5,78,6);PX('#945a35',74,y-9,12,4);steam(t,62,52)}
+const SCN={steam:sc_steam,pick:sc_pick,chop:sc_chop,whisk:sc_whisk,knead:sc_knead,shape:sc_shape,rub:sc_rub,roll:sc_roll,pot:sc_pot,wok:sc_wok,pan:sc_pan,oven:sc_oven,plate:sc_plate,serve:sc_serve};
 
 return (D,i,t)=>{
  if(i===-2){x.clearRect(0,0,80,36);x.save();x.translate(-40,-71);plate();dishOn(80,96,1,D);x.restore();return}
@@ -221,22 +232,24 @@ function updateKitchen(prev){
   if(meal)leftover({...meal,name});else kitchen(true)
  }else if($('chill')&&(dishesChanged||moneyChanged)){
   const d=S.recipes?.find(v=>v.name===$('title').textContent);
-  if(d&&!dishesChanged)dishPage(d);else kitchen()
+  if(d&&!d.homemade)dishPage(d);else kitchen()
  }else if($('bagIce')&&stockChanged)bag()
 }
 function kitchen(cold=false){
  const menu=S.recipes||[],stock=Object.entries(S.fridge||{}),qty=stock.reduce((n,[,v])=>n+v.count,0);
  const tabs='<div class="cookbar">'+b('menuTab','菜谱',cold?'':'primary')+b('iceTab','冰箱 · '+qty,cold?'primary':'')+'</div>';
  const cards=cold?stock.map(([name,s])=>({...s,name})):menu;
- const items=cards.map((d,i)=>`<button id="dish${i}"><canvas width="80" height="36" id="plate${i}"></canvas><span>${esc(d.name)}</span><small>${cold?'剩 '+d.count+' 份':'食材 '+d.cost+' 金'}　饱食 +${d.full}</small></button>`).join('');
+ const items=cards.map((d,i)=>`<button id="dish${i}"><canvas width="80" height="36" id="plate${i}"></canvas><span>${esc(d.name)}</span><small>${cold?'剩 '+d.count+' 份':d.homemade?esc(d.date.slice(5)):'食材 '+d.cost+' 金'}　饱食 +${d.full}</small></button>`).join('');
  show('小厨房 · '+S.coins+' 金',tabs+(items?'<div class="dishgrid">'+items+'</div>':`<p>${cold?'冰箱里还没有留餐':'还没读到菜谱'}</p>`));
  on('menuTab',()=>kitchen());on('iceTab',()=>kitchen(true));
- cards.forEach((d,i)=>{const recipe=menu.find(r=>r.name===d.name);if(recipe)paintKitchen($('plate'+i))(recipe,-2,0);else $('plate'+i).hidden=true;
- on('dish'+i,()=>cold?leftover(d):dishPage(d))})
+ cards.forEach((d,i)=>{const recipe=cold?menu.find(r=>r.name===d.name):d;if(recipe)paintKitchen($('plate'+i))(recipe,-2,0);else $('plate'+i).hidden=true;
+ on('dish'+i,()=>cold?leftover(d):dishPage(d,d.homemade?'回看':''))})
 }
 function nutrition(d){return `<div class="cstats">饱食 +${d.full}　心情 +${d.joy}</div>`}
 function leftover(d){
- show(d.name,`<p>冰箱里还有 ${d.count} 份</p>`+nutrition(d)+'<div class="cookbar">'+b('backIce','回冰箱')+b('warm','热一份吃','primary')+'</div>');
+ const made=S.recipes?.find(r=>r.homemade&&r.name===d.name);
+ show(d.name,`<p>冰箱里还有 ${d.count} 份</p>`+nutrition(d)+(made?b('watchMeal','看这顿怎么做的','wide'):'')+'<div class="cookbar">'+b('backIce','回冰箱')+b('warm','热一份吃','primary')+'</div>');
+ if(made)on('watchMeal',()=>dishPage(made,'留餐'));
  on('backIce',()=>kitchen(true));on('warm',()=>request('热饭 '+d.name))
 }
 function dishPage(d,mode=''){
@@ -254,9 +267,9 @@ function dishPage(d,mode=''){
   [...$('recipeSteps').children].forEach((v,j)=>v.classList.toggle('lit',j<=i));
   const st=d.steps[i];txt('caption',[st.label,st.cap].filter(Boolean).join(' · '));
   if(i!==last)return;
-  if(mode!=='看做法')txt('caption',mode==='下厨'?'给你留了一份，放进冰箱了。':'趁热吃，'+S.human+'。');
-  $('cookBtns').innerHTML='<div class="cookbar">'+b('replay','再看一次')+b('done',mode==='下厨'?'打开冰箱':mode==='看做法'?'回到选菜':'回小厨房','primary')+'</div>';
-  on('replay',()=>dishPage(d,'看做法'));on('done',()=>mode==='看做法'?dishPage(d):kitchen(mode==='下厨'));$('cookNote').hidden=false
+  if(!d.homemade&&mode!=='看做法')txt('caption',mode==='下厨'?'给你留了一份，放进冰箱了。':'趁热吃，'+S.human+'。');
+  $('cookBtns').innerHTML='<div class="cookbar">'+b('replay','再看一次')+b('done',mode==='留餐'?'回冰箱':mode==='下厨'?'打开冰箱':mode==='看做法'?'回到选菜':'回小厨房','primary')+'</div>';
+  on('replay',()=>dishPage(d,d.homemade?mode:'看做法'));on('done',()=>mode==='看做法'?dishPage(d):kitchen(mode==='下厨'||mode==='留餐'));$('cookNote').hidden=false
  }
  function frame(now){if(veil.hidden||!c.isConnected)return;
   if(now-prev>=45){let t=Math.floor(Math.max(0,now-base)*.06);if(index>=0&&index<last&&t>=(d.steps[index].len||170)){step(index+1);t=0}paint(d,index,t);prev=now}
