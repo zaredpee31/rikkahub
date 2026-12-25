@@ -1,0 +1,8 @@
+Offline Chinese ASR: k2-fsa/sherpa-onnx, Apache-2.0
+https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-static-link-onnxruntime-2.0.4.aar
+SHA256 0a8a733aeec4da28f0a22375606ee1c7d8b9c7125babd707a9a0d4e3a3975087
+Chinese streaming CTC model (model.int8.onnx and tokens.txt), Apache-2.0
+https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-small-ctc-zh-int8-2025-04-01
+https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-streaming-zipformer-small-ctc-zh-int8-2025-04-01.tar.bz2
+Archive SHA256 b3b309f7ce4a737195fcc6963ea19b0653a7d3401580af5ae0d3e284cbb71f0b
+Android call audio adapted from https://github.com/TangfanOVO/fuyue/tree/1ceafdb0fea21b927a37127eaf4b6cd04eb0eb06 (AGPL-3.0).

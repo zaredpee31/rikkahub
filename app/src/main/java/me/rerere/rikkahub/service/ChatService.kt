@@ -423,6 +423,13 @@ class ChatService(
             }
             if (session.messageQueue.state.value.messages.isEmpty()) session.messageQueue.resume()
             session.messageQueue.enqueue(listOf(UIMessagePart.Text(text = text, metadata = metadata)), reply = reply)
+            reply.invokeOnCompletion { cause ->
+                if (cause is CancellationException) {
+                    session.messageQueue.state.value.messages.firstOrNull { it.reply === reply }?.let {
+                        session.messageQueue.remove(it.id)
+                    }
+                }
+            }
             dispatchNextQueuedMessage(conversationId)
         }
         return reply
@@ -488,6 +495,8 @@ class ChatService(
                 reportFailure(session, e, R.string.error_title_send_message)
             }
         }
+        // Interrupt only this call's generation, never the whole chat queue.
+        queued.reply?.invokeOnCompletion { cause -> if (cause is CancellationException) job.cancel() }
         job.invokeOnCompletion { cause ->
             if (cause != null) queued.reply?.completeExceptionally(cause)
             synchronized(session) {

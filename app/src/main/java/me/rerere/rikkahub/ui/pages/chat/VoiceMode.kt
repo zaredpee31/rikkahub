@@ -3,28 +3,29 @@ package me.rerere.rikkahub.ui.pages.chat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import me.rerere.ai.ui.UIMessagePart
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.datastore.Settings
-import me.rerere.rikkahub.data.datastore.getSelectedASRProvider
 import me.rerere.rikkahub.data.datastore.getSelectedTTSProvider
+import me.rerere.tts.provider.TTSProviderSetting
 import me.rerere.rikkahub.ui.components.ui.permission.PermissionManager
 import me.rerere.rikkahub.ui.components.ui.permission.PermissionRecordAudio
 import me.rerere.rikkahub.ui.components.ui.permission.rememberPermissionState
 import me.rerere.rikkahub.ui.context.LocalASRState
 import me.rerere.rikkahub.ui.context.LocalTTSState
 import me.rerere.rikkahub.ui.context.LocalToaster
-import me.rerere.rikkahub.utils.extractQuotedContentAsText
-import me.rerere.rikkahub.utils.removeBracketedContent
-import me.rerere.rikkahub.utils.stripMarkdown
 
 /** Lives above adaptive drawer branches, so resizing does not recreate the voice session. */
 @Composable
@@ -36,11 +37,12 @@ fun rememberVoiceModeStarter(vm: ChatVM, settings: Settings): () -> Unit {
     val permission = rememberPermissionState(PermissionRecordAudio)
     PermissionManager(permission)
     val voice = vm.voiceSession
+    val selected = settings.getSelectedTTSProvider() as? TTSProviderSetting.MiniMax
     val state by voice.state.collectAsStateWithLifecycle()
-    val provider = settings.getSelectedASRProvider()
+    var setup by remember(vm) { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    DisposableEffect(voice, lifecycleOwner, provider, settings.getSelectedTTSProvider()) {
+    DisposableEffect(voice, lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) voice.stop()
         }
@@ -51,53 +53,39 @@ fun rememberVoiceModeStarter(vm: ChatVM, settings: Settings): () -> Unit {
         }
     }
 
-    val start: () -> Unit = {
-        val blocked = when {
-            provider == null -> context.getString(R.string.chat_page_voice_configure_asr)
-            !provider.supportsServerVadVoiceMode -> context.getString(R.string.chat_page_voice_unsupported_asr)
-            vm.currentChatModel.value == null -> context.getString(R.string.chat_page_voice_select_model)
-            asr.state.value.isRecording -> context.getString(R.string.chat_page_voice_finish_dictation)
-            vm.messageQueue.value.paused && vm.messageQueue.value.messages.isNotEmpty() ->
-                context.getString(R.string.chat_page_voice_resume_queue)
-            vm.conversation.value.currentMessages.any { message ->
-                message.parts.any { it is UIMessagePart.Tool && it.isPending }
-            } -> context.getString(R.string.chat_page_voice_pending_tools)
-            else -> null
-        }
-        when {
-            blocked != null -> toaster.show(message = blocked)
-            !permission.allRequiredPermissionsGranted -> permission.requestPermissions()
-            else -> voice.start(
-                // 当前唯一的识别服务（硅基流动）没有服务端断句，上面已经拦住，走不到这里。
-                createAsr = { error(context.getString(R.string.chat_page_voice_no_endpointing)) },
-                speak = if (tts.isAvailable.value) {
-                    { reply ->
-                        var text = reply
-                        if (settings.displaySetting.ttsOnlyReadQuoted) {
-                            text = text.extractQuotedContentAsText() ?: text
-                        }
-                        if (settings.displaySetting.ttsOnlyReadOutsideBrackets) {
-                            text = text.removeBracketedContent() ?: text
-                        }
-                        // tts.speak() strips markdown itself; stripping twice would turn decoded
-                        // entities like &lt;tag&gt; into real tags and drop them.
-                        if (text.stripMarkdown().isNotBlank()) {
-                            tts.speak(text)
-                            // playbackState.Ended is also emitted between chunks. isSpeaking
-                            // remains true until the entire synthesis/playback queue finishes.
-                            combine(tts.isSpeaking, tts.error) { speaking, error ->
-                                check(error == null) { error.orEmpty() }
-                                !speaking
-                            }.first { it }
+    fun blocked(): String? = when {
+        vm.currentChatModel.value == null -> context.getString(R.string.chat_page_voice_select_model)
+        asr.state.value.isRecording -> context.getString(R.string.chat_page_voice_finish_dictation)
+        vm.messageQueue.value.messages.isNotEmpty() || vm.conversationJob.value?.isActive == true -> "请等当前回复结束再拨打"
+        vm.conversation.value.currentMessages.any { message ->
+            message.parts.any { it is UIMessagePart.Tool && it.isPending }
+        } -> context.getString(R.string.chat_page_voice_pending_tools)
+        else -> null
+    }
+
+    if (setup) {
+        AlertDialog(
+            onDismissRequest = { setup = false },
+            title = { Text("打电话") },
+            text = { Text("手机本地识别，沿用当前会话和 MiniMax 音色。文字会保存在聊天里。切到后台会结束通话。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val reason = blocked()
+                    when {
+                        reason != null -> toaster.show(message = reason)
+                        selected == null || selected.apiKey.isBlank() || selected.voiceId.isBlank() ->
+                            toaster.show(message = "请先在语音设置里选好 MiniMax 和音色")
+                        !permission.allRequiredPermissionsGranted -> permission.requestPermissions()
+                        lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) -> {
+                            setup = false
+                            tts.stop()
+                            voice.startLive(context, selected)
                         }
                     }
-                } else {
-                    null
-                },
-                stopSpeaking = tts::stop,
-                listenWhileReplying = settings.displaySetting.voiceModeListenWhileReplying,
-            )
-        }
+                }) { Text("拨打") }
+            },
+            dismissButton = { TextButton(onClick = { setup = false }) { Text("取消") } },
+        )
     }
 
     if (state.isActive) {
@@ -108,5 +96,5 @@ fun rememberVoiceModeStarter(vm: ChatVM, settings: Settings): () -> Unit {
             onDispose { view.keepScreenOn = previous }
         }
     }
-    return start
+    return { setup = true }
 }

@@ -22,6 +22,8 @@ import kotlinx.coroutines.withTimeout
 import me.rerere.asr.ASRController
 import me.rerere.asr.ASRStatus
 import me.rerere.rikkahub.R
+import me.rerere.rikkahub.utils.stripMarkdown
+import me.rerere.tts.provider.TTSProviderSetting
 import me.rerere.rikkahub.service.MessageQueuePausedException
 
 enum class VoicePhase { Off, Connecting, Listening, Transcribing, Waiting, Speaking, Error }
@@ -49,6 +51,72 @@ class VoiceSessionController(
         data class Utterance(val text: String) : Event
         data class Reply(val text: String?) : Event
         data class Failed(val error: Exception) : Event
+    }
+
+    internal fun startLive(context: android.content.Context, voice: TTSProviderSetting.MiniMax) {
+        if (job?.isCompleted == false) return
+        mutableState.value = VoiceSessionState(VoicePhase.Connecting)
+        job = scope.launch {
+            val events = Channel<Pair<String, String>>(Channel.UNLIMITED)
+            val call = LocalCall(context)
+            var pending: Job? = null
+            val capture = launch {
+                try {
+                    call.listen { type, text -> events.trySend(type to text) }
+                } catch (e: LinkageError) {
+                    events.trySend("error" to "本地识别组件加载失败")
+                } catch (e: Exception) {
+                    if (isActive) events.trySend("error" to "本地识别或麦克风启动失败")
+                }
+            }
+            try {
+                for ((type, text) in events) {
+                    when (type) {
+                        "error" -> {
+                            mutableState.value = VoiceSessionState(VoicePhase.Error, error = text)
+                            return@launch
+                        }
+                        "ready", "interrupt" -> {
+                            pending?.cancel()
+                            mutableState.value = VoiceSessionState(VoicePhase.Listening)
+                        }
+                        "partial" -> {
+                            pending?.cancel()
+                            mutableState.value = VoiceSessionState(VoicePhase.Transcribing, text)
+                        }
+                        "final" -> {
+                            pending?.cancel()
+                            mutableState.value = VoiceSessionState(VoicePhase.Waiting, text)
+                            pending = launch response@{
+                                try {
+                                    val reply = enqueueMessage(text)
+                                    val answer = try {
+                                        reply.await()
+                                    } finally {
+                                        if (!reply.isCompleted) reply.cancel()
+                                    }
+                                    if (!isActive) return@response
+                                    val speech = answer.orEmpty().stripMarkdown().trim()
+                                    if (speech.isNotEmpty()) {
+                                        call.speak(voice, speech) {
+                                            if (isActive) mutableState.value = VoiceSessionState(VoicePhase.Speaking)
+                                        }
+                                    }
+                                    if (isActive) mutableState.value = VoiceSessionState(VoicePhase.Listening)
+                                } catch (e: Exception) {
+                                    if (isActive) events.trySend("error" to "回复中断，请检查当前会话和 MiniMax 语音设置")
+                                }
+                            }
+                        }
+                    }
+                }
+                mutableState.value = VoiceSessionState()
+            } finally {
+                capture.cancel()
+                pending?.cancel()
+                events.close()
+            }
+        }
     }
 
     fun start(

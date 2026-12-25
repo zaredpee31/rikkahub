@@ -443,7 +443,7 @@ fun ChatInput(
 
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Box(modifier = Modifier.weight(1f)) {
-                    if (holdMode && onSendSpecial != null && !state.isEditing()) {
+                    if (holdMode && !voiceState.isActive && onSendSpecial != null && !state.isEditing()) {
                         HoldToTalk(
                             recording = holding,
                             cancelling = holdCancelling,

@@ -75,6 +75,7 @@ android {
 
     buildTypes {
         release {
+            proguardFiles("sherpa-rules.pro")
             signingConfig = signingConfigs.getByName("release")
             optimization {
                 enable = true
@@ -114,6 +115,7 @@ android {
         getByName("androidTest").assets.srcDirs("$projectDir/schemas")
     }
     androidResources {
+        noCompress += "onnx"
         generateLocaleConfig = true
         // 只保留 app 自己翻译过的语言，依赖库（AndroidX、GMS 等）带的其他语言资源不打包
         localeFilters += listOf("en", "ar", "de", "ja", "ko", "ko-rKR", "ru", "zh", "zh-rTW")
@@ -191,6 +193,7 @@ configurations.matching { it.name.endsWith("UnitTestRuntimeClasspath") }.configu
 }
 
 dependencies {
+    implementation(files("libs/sherpa-onnx-2.0.4.aar"))
     implementation(libs.quickjs)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)

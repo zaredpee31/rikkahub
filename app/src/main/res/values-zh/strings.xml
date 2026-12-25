@@ -1078,7 +1078,7 @@
   <string name="setting_tts_page_default_playback_speed_description">本地应用于每个TTS提供商，不会更改其合成设置。</string>
   <string name="search_page_scope_current_assistant">当前助手</string>
   <string name="search_page_scope_all_assistants">所有助手</string>
-  <string name="chat_page_voice_title">语音模式</string>
+  <string name="chat_page_voice_title">打电话</string>
   <string name="chat_page_queue_resume">继续发送</string>
   <string name="chat_page_queue_image">[图片]</string>
   <string name="chat_page_queue_file">[文件]</string>
@@ -1105,8 +1105,8 @@
   <string name="chat_page_voice_listening_queued">正在聆听，新语音将加入队列</string>
   <string name="chat_page_voice_listening">正在聆听，说完后自动发送</string>
   <string name="chat_page_voice_transcribing">正在确认识别结果…</string>
-  <string name="chat_page_voice_waiting">等待回复，结束后继续聆听</string>
-  <string name="chat_page_voice_speaking">正在朗读，结束后继续聆听</string>
+  <string name="chat_page_voice_waiting">正在想，也在听</string>
+  <string name="chat_page_voice_speaking">正在说话，随时可以打断</string>
   <string name="chat_page_voice_paused">已暂停</string>
   <string name="chat_page_voice_retry">重试</string>
   <string name="chat_page_voice_end">结束</string>
