@@ -46,6 +46,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import me.rerere.rikkahub.ui.components.message.HoldToTalk
 import me.rerere.rikkahub.ui.components.ui.permission.PermissionManager
 import me.rerere.rikkahub.ui.components.ui.permission.PermissionRecordAudio
+import me.rerere.rikkahub.ui.components.ui.permission.PermissionState
 import me.rerere.rikkahub.ui.components.ui.permission.rememberPermissionState
 import me.rerere.rikkahub.ui.hooks.LocalVoiceNote
 import kotlin.math.sin
@@ -109,14 +110,12 @@ private fun BoxScope.RadioLines() {
 }
 
 @Composable
-private fun RadioInput(who: String, chat: String) {
+private fun RadioInput(who: String, chat: String, permission: PermissionState) {
     val context = LocalContext.current.applicationContext
     val life = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val asr = remember(who, chat) { LocalVoiceNote(context, scope, textOnly = true) }
     val audio by asr.state.collectAsState()
-    val permission = rememberPermissionState(PermissionRecordAudio)
-    PermissionManager(permissionState = permission)
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     var voice by remember { mutableStateOf(false) }
@@ -205,6 +204,8 @@ private fun RadioInput(who: String, chat: String) {
 
 @Composable
 internal fun RadioPanel(who: String, chat: String, dismiss: () -> Unit) {
+    // Dialog wraps LocalContext; register the permission launchers on the host activity.
+    val permission = rememberPermissionState(PermissionRecordAudio)
     Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         (LocalView.current.parent as? DialogWindowProvider)?.window?.let { window ->
             SideEffect { window.setDimAmount(.08f); window.volumeControlStream = AudioManager.STREAM_MUSIC }
@@ -248,9 +249,10 @@ internal fun RadioPanel(who: String, chat: String, dismiss: () -> Unit) {
                         MusiPlayerGlyph("下一首") { fm.control(1) }
                         Text("收播", Modifier.clickable(enabled = !fm.micHeld) { fm.finish(); dismiss() }.padding(8.dp), color = fmSub, fontSize = 11.sp)
                     }
-                    RadioInput(who,chat)
+                    RadioInput(who, chat, permission)
                 }
             }
         }
     }
+    PermissionManager(permissionState = permission)
 }
