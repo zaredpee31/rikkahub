@@ -84,4 +84,22 @@ class RadioDeskTest {
         val radio = RadioProgram(d, { _, _ -> error("空库不选歌") }, { false }, { emptyList() }, { emptyList() }, { null }, {})
         assertNull(radio.change(this,null,"")); assertNull(radio.atBreak())
     }
+    @Test fun hostLooksUpNamedSongWithoutChatPlayer() = runBlocking {
+        val song = Tune("甲 - 样曲", "本地音频")
+        val seen = mutableListOf<String>()
+        val radio = RadioProgram(d, { _, _ -> error("named song bypasses free selection") },
+            { false }, { emptyList() }, { listOf(song) }, { null }, {},
+            catalog = { q -> seen.add(q); listOf(Tune("样曲", "甲")) })
+        assertEquals(song, radio.change(this, null, "", TrackNote("", "样曲")))
+        assertEquals(listOf("样曲"), seen)
+        assertEquals(song, radio.atBreak())
+        assertNull(radio.change(this, song, "", TrackNote("甲", "样曲")))
+    }
+    @Test fun metadataIsNotAudioAndVersionsMustMatch() {
+        val want = TrackNote("甲", "样曲")
+        val hit = Tune("样曲", "甲")
+        assertNull(resolveRadioSong(want, listOf(hit), emptyList(), null))
+        assertNull(resolveRadioSong(want, listOf(hit), listOf(Tune("样曲", "乙"), Tune("样曲现场", "甲")), null))
+        assertEquals(hit, resolveRadioSong(want, emptyList(), listOf(hit), null))
+    }
 }

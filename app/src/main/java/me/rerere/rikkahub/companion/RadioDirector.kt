@@ -77,7 +77,11 @@ private class RadioBrain(val app: Context, val owner: String, val chat: String) 
         key = { raw -> radioKey(simplify.value(raw)) }
     )
     val program = RadioProgram(desk, ::generate, ::webEnabled, ::search, ::library,
-        { prefs.getString("anchor", null) }, { prefs.edit().putString("anchor", it).apply() })
+        { prefs.getString("anchor", null) }, { prefs.edit().putString("anchor", it).apply() },
+        catalog = { query ->
+            // Metadata only. Do not enable TogetherMusic or replace the chat's search results.
+            TogetherMusic.catalog("search", query).map { Tune(it.name, it.artist) }
+        })
     private fun library(): List<Tune> = runCatching {
         TogetherMusic.radioLibrary(app).map { Tune(it.name, it.artist) }.distinctBy { it.key }
     }.getOrDefault(emptyList())
@@ -125,10 +129,8 @@ private class RadioBrain(val app: Context, val owner: String, val chat: String) 
     }
 }
 
-// Featured songs and the cached instrumental bed use separate players.
-private class RadioMix(private val app: Context, private val scope: CoroutineScope, private val owner: String) {
-    private val bed = RadioBed(app, scope, owner)
-    fun stopAll() { held = true; bed.pause(); close(); bed.release() }
+private class RadioMix(private val app: Context) {
+    fun stopAll() { held = true; close() }
     private var player: MediaPlayer? = null
     private var ready = false
     private var gain = 1f
@@ -145,12 +147,10 @@ private class RadioMix(private val app: Context, private val scope: CoroutineSco
     private var held = false
     fun pauseTrack() {
         held = true
-        bed.pause()
         if (ready) runCatching { player?.pause() }.onFailure { close() }
     }
     fun resumeTrack() {
         held = false
-        bed.resume(ready)
         if (ready) runCatching { player?.start() }.onFailure { close() }
     }
     // Prepare separately. A failed or cancelled handover must not cut the current track.
@@ -178,7 +178,7 @@ private class RadioMix(private val app: Context, private val scope: CoroutineSco
             candidate.start()
             val old = player
             player = candidate; current = tune; track = tune.label; ready = true
-            old?.release(); bed.featured(true)
+            old?.release()
             return true
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { return false }
@@ -201,100 +201,6 @@ private class RadioMix(private val app: Context, private val scope: CoroutineSco
     }
     fun close() {
         ramp?.cancel(); val old = player; player = null; ready = false; gain = 1f; track = ""; current = null; old?.release()
-        if (!held) bed.featured(false)
-    }
-}
-
-// murmur bed: continuous low gain beneath speech; fade it out for a featured song.
-// Keep it independent from RadioMix.live, which blocks until a featured song ends.
-private class RadioBed(private val app: Context, private val scope: CoroutineScope, owner: String) {
-    private val prefs = app.getSharedPreferences("radio_$owner", Context.MODE_PRIVATE)
-    private var player: MediaPlayer? = null
-    private var fade: Job? = null
-    private var ready = false
-    private var held = true
-    private var covered = false
-    private var level = 0f
-    private var failed = false
-
-    // Preloaded CC0 bed, available even on the first launch with an empty library.
-    fun resume(song: Boolean) {
-        val restart = held || covered
-        held = false
-        covered = song
-        if (song) return
-        if (player == null) prepare() else if (ready && restart) ramp(true)
-    }
-    fun featured(song: Boolean) {
-        if (covered == song) return
-        covered = song
-        if (held) return
-        if (!song && player == null) prepare() else if (ready) ramp(!song)
-    }
-    private fun prepare() {
-        if (failed || player != null) return
-        runCatching {
-            val p = MediaPlayer()
-            player = p
-            p.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
-                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-            p.setOnErrorListener { _, _, _ -> if (player === p) fail(); true }
-            p.setOnPreparedListener {
-                if (player === p) runCatching {
-                    p.isLooping = true
-                    p.setVolume(0f, 0f)
-                    val saved = prefs.getInt("instrumental_offset", -1)
-                    val end = (p.duration - 10000).coerceAtLeast(1)
-                    val offset = if (saved in 0 until end) saved else kotlin.random.Random.nextInt(end)
-                    p.seekTo(offset)
-                    ready = true
-                    if (!held && !covered) ramp(true)
-                    Unit
-                }.onFailure { fail() }
-            }
-            requireNotNull(app.resources.openRawResourceFd(R.raw.radio_underscore)).use { fd ->
-                p.setDataSource(fd.fileDescriptor, fd.startOffset, fd.length)
-            }
-            p.prepareAsync()
-        }.onFailure { fail() }
-    }
-    private fun fail() {
-        failed = true
-        release()
-        if (!held) android.widget.Toast.makeText(app, "电台背景音乐播放失败", android.widget.Toast.LENGTH_SHORT).show()
-    }
-    private fun ramp(up: Boolean) {
-        val p = player ?: return
-        fade?.cancel()
-        val initial = level
-        val target = if (up) 0.5f else 0f
-        fade = scope.launch {
-            try {
-                if (up && !p.isPlaying) p.start()
-                for (i in 1..75) {
-                    if (player !== p || held) return@launch
-                    level = initial + (target - initial) * i / 75f
-                    p.setVolume(level, level)
-                    delay(20L)
-                }
-                if (!up && player === p && p.isPlaying) p.pause()
-            } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { if (player === p) fail() }
-        }
-    }
-    fun pause() {
-        held = true
-        fade?.cancel()
-        if (ready) runCatching { player?.takeIf { it.isPlaying }?.pause() }.onFailure { release() }
-    }
-    fun release() {
-        fade?.cancel(); fade = null
-        val old = player
-        if (old != null && ready && !failed) runCatching {
-            prefs.edit().putInt("instrumental_offset", old.currentPosition).apply()
-        }
-        player = null; ready = false; level = 0f
-        old?.release()
     }
 }
 
@@ -337,7 +243,7 @@ internal object RadioDirector {
         val app = context.applicationContext
         if (TogetherMusic.state.value.enabled) TogetherMusic.close()
         TogetherMusic.init(app)
-        owner = who; chat = id; brain = RadioBrain(app, who, id); mix = RadioMix(app, scope, who)
+        owner = who; chat = id; brain = RadioBrain(app, who, id); mix = RadioMix(app)
         manager = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         resume()
     }
@@ -378,7 +284,7 @@ internal object RadioDirector {
             }
         }
     }
-    private fun changeSong(hint: String) {
+    private fun changeSong(hint: String, track: TrackNote? = null) {
         val b = brain ?: return
         val audio = mix ?: return
         val parent = run ?: return
@@ -386,7 +292,7 @@ internal object RadioDirector {
         switch?.cancel()
         switch = host.launch {
             val old = audio.current
-            val pick = b.program.change(host, old, hint)
+            val pick = b.program.change(host, old, hint, track)
             ensureActive()
             if (pick == null || (old != null && !audio.start(pick))) {
                 android.widget.Toast.makeText(b.app, "没有其他匹配的可播曲目", android.widget.Toast.LENGTH_SHORT).show()
@@ -461,7 +367,7 @@ internal object RadioDirector {
                         val answer = program.reply(question, audio.current)
                         ensureActive()
                         interrupted = ""
-                        if (answer.action == "switch_music") changeSong(answer.hint.trim())
+                        if (answer.action == "switch_music") changeSong(answer.hint.trim(), answer.track)
                         speak(answer.text, "回你的话")
                         switch?.join()
                     } else if (copy != null) {

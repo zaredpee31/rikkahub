@@ -11,7 +11,7 @@ import kotlinx.serialization.encodeToString
 @Serializable internal data class Parts(val beats: List<SpokenPart>)
 @Serializable internal data class Direction(
     val text: String, val action: String = "", val hint: String = "",
-    val program: String = "", val subject: String = ""
+    val program: String = "", val subject: String = "", val track: TrackNote? = null
 )
 @Serializable internal data class Selection(val picks: List<Int>)
 @Serializable internal data class Bulletin(val topics: List<NewsItem>)
@@ -63,9 +63,9 @@ internal object RadioCopy {
     fun steer(line: String, now: String, song: String, history: String, news: Boolean, alternate: Boolean) = """
         当前节目：$now。正式歌曲：${song.ifBlank { "无" }}。有其他可播曲目：$alternate。今天这件事素材充足：$news。
         刚才播出，仅上下文：$history
-        先自然回应听众。只有要求换歌时才用switch_music，只有对方指明曲风、歌手、情绪等才照原话填hint，单纯跳过留空。有歌时准备好才切，无歌时在下一个间隙放。没有可换曲目就如实说，别承诺、报歌或假称已换。
+        先自然回应听众。点歌或要求换歌用switch_music。点名歌曲时另填track对象（title歌名、artist歌手，未指定歌手留空），只填公开歌名和歌手，不把整句插话作为查询。只指定曲风、歌手、情绪时照原话填hint，单纯跳过留空。有歌时准备好才切，无歌时在下一个间隙放。没有可换曲目就如实说，别承诺、报歌或假称已换。
         只有听众点栏目或点了某栏专属内容才用request_program；subject仅填明确指定的对象。${Show.entries.joinToString { "${it.name}=${it.title}" }}。今天这件事素材不够就说明原因，继续本节目。普通聊天或心情感慨只回复。
-        仅返回JSON，action为switch_music、request_program或空串：{"text":"口播回复","action":"","hint":"","program":"","subject":""}。
+        仅返回JSON，点名歌曲时在下列字段外加track，否则省略。action为switch_music、request_program或空串：{"text":"口播回复","action":"","hint":"","program":"","subject":""}。
         本次听众插话：$line
     """.trimIndent()
     fun pick(options: List<Tune>, show: String, hint: String) = buildString {

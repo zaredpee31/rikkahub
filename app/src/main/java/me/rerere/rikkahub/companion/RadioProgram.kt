@@ -17,7 +17,8 @@ internal class RadioProgram(
     private val search: suspend () -> List<String>,
     private val library: () -> List<Tune>,
     private val lastAnchor: () -> String?,
-    private val fired: (String) -> Unit
+    private val fired: (String) -> Unit,
+    private val catalog: suspend (String) -> List<Tune> = { emptyList() }
 ) {
     private val history = ArrayDeque<String>()
     private var said = 0
@@ -171,13 +172,26 @@ internal class RadioProgram(
         if (hint.isNotBlank()) clearMusic()
         if (picking?.isActive == true || queue.isNotEmpty()) return
         val exact = pickedFor
-        val options = desk.choices(library(), live, exact).take(80)
-        if (options.isEmpty()) return
-        if (exact != null || (options.size <= 2 && hint.isBlank())) {
-            queue.addAll(if (exact != null) options.take(1) else options)
+        val version = musicVersion
+        if (exact != null) {
+            picking = scope.async {
+                val query = listOf(exact.title, exact.artist).map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" ")
+                val hits = if (query.length in 1..150 && '\n' !in query && "://" !in query) {
+                    radioAttempt { catalog(query) }.orEmpty()
+                } else emptyList()
+                currentCoroutineContext().ensureActive()
+                if (version != musicVersion) return@async
+                val pick = resolveRadioSong(exact, hits, library(), live)
+                if (pick != null) queue.addLast(pick)
+            }
             return
         }
-        val version = musicVersion
+        val options = desk.choices(library(), live).take(80)
+        if (options.isEmpty()) return
+        if (options.size <= 2 && hint.isBlank()) {
+            queue.addAll(options)
+            return
+        }
         picking = scope.async {
             val raw = radioAttempt { generate(RadioCopy.pick(options, label, hint), false) }
             currentCoroutineContext().ensureActive()
@@ -188,12 +202,15 @@ internal class RadioProgram(
             }
         }
     }
-    suspend fun change(scope: CoroutineScope, live: Tune?, hint: String): Tune? {
-        if (pickedFor != null && queue.isEmpty()) clearMusic()
-        prime(scope, live, hint)
+    suspend fun change(scope: CoroutineScope, live: Tune?, hint: String, track: TrackNote? = null): Tune? {
+        val named = track?.takeIf { it.title.isNotBlank() }
+        if (named != null || (pickedFor != null && queue.isEmpty())) clearMusic()
+        if (named != null) pickedFor = named
+        prime(scope, live, if (named != null) "" else hint)
         picking?.takeIf { it.isActive }?.await()
         val songs = library()
         while (queue.isNotEmpty() && (queue.first() !in songs || queue.first().key == live?.key)) queue.removeFirst()
+        if (named != null) pickedFor = null
         if (live == null) { explicit = queue.isNotEmpty(); return queue.firstOrNull() }
         return queue.removeFirstOrNull()
     }
@@ -212,4 +229,25 @@ internal class RadioProgram(
         desk.started(song)
         if (desk.current?.id != Show.record) prime(scope, song)
     }
+}
+
+// Directory titles may disambiguate versions, but never supply a playable URI.
+internal fun resolveRadioSong(wanted: TrackNote, hits: List<Tune>, available: List<Tune>, live: Tune?): Tune? {
+    val title = radioKey(wanted.title)
+    val artist = radioKey(wanted.artist)
+    if (title.isEmpty()) return null
+    val grants = available.filterNot { it.key == live?.key }
+    val candidates = hits.filter { radioKey(it.name) == title && (artist.isEmpty() || radioKey(it.artist) == artist) }
+    for (hit in candidates + Tune(wanted.title, wanted.artist)) {
+        val who = radioKey(hit.artist)
+        val match = grants.firstOrNull { song ->
+            val author = radioKey(song.artist)
+            val file = radioKey(song.name)
+            if (author.isEmpty() || song.artist == "本地音频") {
+                if (who.isEmpty()) file == title else file == who + title || file == title + who
+            } else file == title && (who.isEmpty() || who == author)
+        }
+        if (match != null) return match
+    }
+    return null
 }
