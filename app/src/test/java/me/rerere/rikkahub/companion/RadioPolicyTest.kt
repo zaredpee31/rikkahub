@@ -14,7 +14,6 @@ class RadioPolicyTest {
         assertEquals(key(23,59), OnAirPolicy.anchor(date.plusDays(1)))
     }
     @Test fun schedule() {
-        assertFalse(OnAirPolicy.music(0)); assertFalse(OnAirPolicy.music(1)); assertTrue(OnAirPolicy.music(2))
         assertEquals("上午", OnAirPolicy.scene(5)); assertEquals("下午", OnAirPolicy.scene(12))
         assertEquals("晚上", OnAirPolicy.scene(18)); assertEquals("深夜", OnAirPolicy.scene(23))
     }
