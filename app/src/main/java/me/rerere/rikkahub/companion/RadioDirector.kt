@@ -14,7 +14,6 @@ import androidx.compose.runtime.*
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.*
-import kotlinx.coroutines.flow.first
 import me.rerere.ai.provider.ProviderManager
 import me.rerere.ai.ui.UIMessage
 import me.rerere.rikkahub.R
@@ -33,7 +32,7 @@ import me.rerere.rikkahub.data.repository.ConversationRepository
 import me.rerere.rikkahub.data.repository.CoreProfileRepository
 import me.rerere.rikkahub.data.repository.memoryId
 import me.rerere.rikkahub.utils.stripMarkdown
-import me.rerere.tts.controller.TtsController
+import me.rerere.tts.provider.TTSProviderSetting
 import me.rerere.tts.provider.TTSManager
 import org.koin.core.context.GlobalContext
 import java.time.LocalDateTime
@@ -77,11 +76,16 @@ private class RadioBrain(val app: Context, val owner: String, val chat: String) 
     )
     val music by lazy {
         app.assets.open("radio-freepd.tsv").bufferedReader().useLines { lines ->
-            lines.mapNotNull(RadioFreePD::parse).toList()
+            lines.mapNotNull(RadioFreePD::parse).toList() + RadioFreePD.albums
         }
     }
+    val stock = RadioStock(app, owner)
+    val cache = RadioCache(app)
+    private val memory = RadioMemory(prefs.getString("station_memory", null)) {
+        prefs.edit().putString("station_memory", it).apply()
+    }
     val program = RadioProgram(desk, ::generate, ::webEnabled, ::search, { music },
-        { prefs.getString("anchor", null) }, { prefs.edit().putString("anchor", it).apply() })
+        { prefs.getString("anchor", null) }, { prefs.edit().putString("anchor", it).apply() }, memory)
     private suspend fun webEnabled(): Boolean = withContext(Dispatchers.IO) {
         val koin = GlobalContext.get()
         val settings = koin.get<SettingsStore>().awaitLoaded()
@@ -92,7 +96,8 @@ private class RadioBrain(val app: Context, val owner: String, val chat: String) 
         val result = mutableListOf<String>()
         val today = java.time.LocalDate.now()
         // Queries contain no user data. Only the model ranks results against the listener profile.
-        for ((index, section) in listOf("国内 新闻 科技 新鲜事", "体育 娱乐 国际 新鲜事").withIndex()) {
+        val topic = memory.topics.lastOrNull()?.takeIf { it in RadioCopy.publicTopics }
+        for ((index, section) in listOf("国内 新闻 科技 新鲜事", "体育 娱乐 国际 新鲜事 ${topic.orEmpty()}").withIndex()) {
             if (!webEnabled()) break
             val page = BaiduSearch.search(app, "$today $section")
             if (page.blocked) break
@@ -101,7 +106,7 @@ private class RadioBrain(val app: Context, val owner: String, val chat: String) 
         }
         return result.distinct()
     }
-    private suspend fun generate(task: String, research: Boolean): String = withContext(Dispatchers.IO) {
+    suspend fun generate(task: String, research: Boolean): String = withContext(Dispatchers.IO) {
         val koin = GlobalContext.get()
         val settings = koin.get<SettingsStore>().awaitLoaded()
         val id = Uuid.parse(chat)
@@ -126,7 +131,12 @@ private class RadioBrain(val app: Context, val owner: String, val chat: String) 
     }
 }
 
-private class RadioMix(private val scope: CoroutineScope, private val bed: RadioBed) {
+internal class RadioMix(private val scope: CoroutineScope, private val bed: RadioBed, private val cache: RadioCache) {
+    var switching = false
+    fun remaining(): Int = runCatching {
+        val p = player ?: return@runCatching Int.MAX_VALUE
+        if (ready && p.duration > 0) p.duration - p.currentPosition else Int.MAX_VALUE
+    }.getOrDefault(Int.MAX_VALUE)
     fun stopAll() { held = true; close(); bed.release() }
     private var fade: Job? = null
     private var envelope = 1f
@@ -191,7 +201,7 @@ private class RadioMix(private val scope: CoroutineScope, private val bed: Radio
                 if (player === candidate) close()
                 true
             }
-            candidate.setDataSource(RadioFreePD.url(tune))
+            candidate.setDataSource(cache.source(tune))
             candidate.prepareAsync()
             if (withTimeoutOrNull(12000) { prepared.await() } != true || held) return false
             currentCoroutineContext().ensureActive()
@@ -234,7 +244,7 @@ internal object RadioDirector {
     private var run: Job? = null
     private var brain: RadioBrain? = null
     private var mix: RadioMix? = null
-    private var voice: TtsController? = null
+    private var voice: RadioVoice? = null
     private var replay: String? = null
     private var lastBeat: String? = null
     private var playingLine: String? = null
@@ -260,7 +270,7 @@ internal object RadioDirector {
     var talkingBack by mutableStateOf(false)
         private set
     fun matches(who: String, id: String) = chat == id && owner == who && id.isNotBlank()
-    fun arm() { if (running) talkingBack = !talkingBack }
+    fun arm() { if (running) { brain?.program?.present(); talkingBack = !talkingBack } }
     fun disarm(id: String) { if (chat == id) talkingBack = false }
     fun start(context: Context, who: String, id: String) {
         if (matches(who, id)) { if (!running) resume(); return }
@@ -269,7 +279,7 @@ internal object RadioDirector {
         if (TogetherMusic.state.value.enabled) TogetherMusic.close()
         val host = RadioBrain(app, who, id)
         owner = who; chat = id; brain = host
-        mix = RadioMix(scope, RadioBed(app, who, scope) { host.music })
+        mix = RadioMix(scope, RadioBed(app, who, scope, host.cache) { host.music }, host.cache)
         manager = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         resume()
     }
@@ -298,6 +308,8 @@ internal object RadioDirector {
         elapsed = 0; progress = 0f; interrupted = ""; manager = null
     }
     fun control(step: Int) {
+        brain?.program?.present()
+        if (step > 0) mix?.current?.let { brain?.program?.memory?.feedback(it, -1) }
         when {
             step == 0 -> if (running) pause() else resume()
             !running -> Unit
@@ -316,7 +328,7 @@ internal object RadioDirector {
         val parent = run ?: return
         val host = CoroutineScope(scope.coroutineContext + parent)
         switch?.cancel()
-        switch = host.launch {
+        val handover = host.launch(start = CoroutineStart.LAZY) {
             val old = audio.current
             val pick = b.program.change(host, old, hint, track)
             ensureActive()
@@ -329,18 +341,29 @@ internal object RadioDirector {
                 else android.widget.Toast.makeText(b.app, "在线音乐暂时没加载出来", android.widget.Toast.LENGTH_SHORT).show()
             }
         }
+        switch = handover
+        audio.switching = true
+        handover.invokeOnCompletion {
+            scope.launch { if (switch === handover || switch == null) audio.switching = false }
+        }
+        handover.start()
     }
     fun send(who: String, id: String, line: String): Boolean {
         if (!running || !talkingBack || !matches(who, id) || line.isBlank()) return false
         talkingBack = false
         interrupted = listOf(interrupted, line).filter { it.isNotBlank() }.joinToString("\n")
-        replay = null; playingLine = null; brain?.program?.interrupt(); direct(); return true
+        replay = null; playingLine = null; brain?.stock?.ready(); brain?.program?.interrupt(); direct(); return true
     }
-    private fun direct() {
+    fun finish() {
+        if (!running || brain?.stock?.bye == null) { stop(); return }
+        direct(closing = true)
+    }
+    private fun direct(closing: Boolean = false) {
         val b = brain ?: return
         val audio = mix ?: return
         version++
         val token = version
+        audio.switching = false
         switch?.cancel(); switch = null; run?.cancel(); voice?.dispose(); voice = null; progress = 0f
         audio.volume(scope, false)
         title = if (interrupted.isEmpty()) "准备开播…" else "正在回你…"
@@ -360,76 +383,45 @@ internal object RadioDirector {
                 val settings = koin.get<SettingsStore>().awaitLoaded()
                 ensureActive()
                 val provider = settings.getSelectedTTSProvider() ?: return@launch pause("请先设置语音")
-                val output = TtsController(b.app, koin.get<TTSManager>())
-                voice = output; output.setProvider(provider); output.setSpeed(settings.defaultTTSPlaybackSpeed)
+                val host = this
+                val output = RadioVoice(b.app, host, koin.get<TTSManager>(), provider, settings.defaultTTSPlaybackSpeed)
+                voice = output
+                val program = b.program
+                val persona = settings.getAssistantById(Uuid.parse(b.owner))?.systemPrompt.orEmpty()
+                val model = if (provider is TTSProviderSetting.MiniMax) "${provider.model}|${provider.voiceId}|${provider.speed}" else provider.id.toString()
+                b.stock.load("${provider.id}|$model|$persona|${program.memory.settings.language}")
+                ensureActive()
+                if (!closing) program.bind(output::warm, output::drop) { b.cache.prefetch(host, it) }
+                val air = RadioAir(host, program, b.stock, output, audio,
+                    { task -> b.generate(task, false) }, { if (version == token) title = it },
+                    { value -> if (version == token) { playingLine = value; if (value != null) lastBeat = value } },
+                    { if (version == token) stop() })
                 launch {
                     while (isActive) {
                         elapsed = (SystemClock.elapsedRealtime() - began).toInt()
-                        progress = if (audio.live) audio.fraction() else if (output.isSpeaking.value) {
-                            val n = output.currentChunk.value
-                            ((n - 1).coerceAtLeast(0).toFloat() / (n + output.totalChunks.value - 1).coerceAtLeast(1))
-                        } else 0f
+                        progress = if (audio.live) audio.fraction() else output.progress
                         delay(500)
                     }
                 }
-                val program = b.program
-                val host = this
-                suspend fun speak(text: String, status: String, onStart: () -> Unit = {}) {
-                    title = status
-                    val clean = text.stripMarkdown().trim()
-                    check(clean.isNotBlank() && !clean.contains("<tool_call") && !clean.contains("<trace"))
-                    audio.volume(scope, true)
-                    output.speak(clean)
-                    if (!output.isSpeaking.value || output.error.value != null) {
-                        pause("语音未就绪"); throw CancellationException("TTS")
-                    }
-                    playingLine = clean; lastBeat = clean
-                    onStart()
-                    output.isSpeaking.first { !it }
-                    host.ensureActive()
-                    if (output.error.value != null) { pause("语音失败，点重试"); throw CancellationException("TTS") }
-                    playingLine = null; audio.volume(scope, false)
+                if (closing) { air.farewell(); return@launch }
+                val question = interrupted
+                val copy = replay
+                if (question.isNotBlank()) {
+                    val answer = program.reply(question, audio.current)
+                    ensureActive(); interrupted = ""
+                    if (answer.action == "switch_music") changeSong(answer.hint.trim(), answer.track)
+                    air.reply(answer); ensureActive(); switch?.join()
+                } else if (copy != null) {
+                    replay = null; air.repeatLine(copy)
                 }
-                while (isActive && token == version) {
-                    val question = interrupted
-                    val copy = replay
-                    if (question.isNotBlank()) {
-                        val answer = program.reply(question, audio.current)
-                        ensureActive()
-                        interrupted = ""
-                        if (answer.action == "switch_music") changeSong(answer.hint.trim(), answer.track)
-                        speak(answer.text, "回你的话")
-                        switch?.join()
-                    } else if (copy != null) {
-                        replay = null
-                        speak(copy, program.label.ifEmpty { "阿辞正在说话" })
-                    }
-                    if (program.owesSong) {
-                        title = "音乐准备中…"
-                        val next = program.atBreak()
-                        if (next != null) {
-                            val playing = program.attempts(next).firstOrNull { audio.start(it) }
-                            if (playing != null) program.started(host, playing)
-                            else android.widget.Toast.makeText(b.app, "在线音乐暂时没加载出来", android.widget.Toast.LENGTH_SHORT).show()
-                        }
-                        if (!audio.live) program.crossed(host, "")
-                    }
-                    if (audio.live) {
-                        program.crossed(host, audio.track)
-                        while (audio.live || switch?.isActive == true) {
-                            title = audio.track.ifEmpty { "音乐准备中…" }; delay(150)
-                        }
-                    }
-                    title = program.label.ifEmpty { "准备节目…" }
-                    val line = program.next(host)
-                    ensureActive()
-                    speak(line.text, program.label) { program.aired(line) }
-                }
+                air.run()
             } catch (e: CancellationException) {
                 if (token == version && running) pause("已中断，点重试")
                 throw e
             } catch (_: Exception) {
-                if (token == version) pause("开播失败，点重试")
+                if (token == version) {
+                    if (closing) stop() else pause("开播失败，点重试")
+                }
             }
         }
         run = job

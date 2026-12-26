@@ -197,7 +197,7 @@ internal fun MusiWindowDeck(owner: String, chatId: String, active: Boolean, stat
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text(if (fm) "结束电台" else "阿辞电台 · 开播") }, onClick = {
                         menu = false
-                        if (fm) RadioDirector.stop() else broadcast()
+                        if (fm) RadioDirector.finish() else broadcast()
                     })
                     DropdownMenuItem(text = { Text("一起听") }, onClick = { menu = false; open() })
                 }

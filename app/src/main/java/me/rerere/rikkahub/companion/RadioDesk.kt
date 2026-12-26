@@ -151,7 +151,7 @@ internal class RadioDesk(
                 (exact.artist.isBlank() || it.artist.isBlank() || radioKey(exact.artist) == radioKey(it.artist))
         }
         val recent = state.played.filterValues { clock() - it <= 7 * DAY_MS }
-        return pool.filterNot { it.key in recent }.shuffled(random).ifEmpty { pool.sortedBy { recent[it.key] } }
+        return pool.filterNot { it.key in recent }.shuffled(random)
     }
 }
 

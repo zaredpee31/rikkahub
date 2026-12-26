@@ -18,12 +18,13 @@ import kotlin.random.Random
 // independent of the featured player, TTS and the program generation job.
 internal class RadioBed(
     app: Context, owner: String, private val scope: CoroutineScope,
-    private val library: () -> List<Tune>
+    private val cache: RadioCache, private val library: () -> List<Tune>
 ) {
     private val prefs = app.getSharedPreferences("radio_$owner", Context.MODE_PRIVATE)
     private val tracks by lazy { runCatching { library().filter { bedTrack(it.name) } }.getOrDefault(emptyList()) }
     private var current: Slot? = null
     private var next: Slot? = null
+    private var cacheScope: CoroutineScope? = null
     private var loading: Job? = null
     private var loop: Job? = null
     private var cursor = -1
@@ -82,7 +83,8 @@ internal class RadioBed(
                 p.setOnPreparedListener { slot.prepared.complete(true) }
                 p.setOnCompletionListener { slot.done = true }
                 p.setOnErrorListener { _, _, _ -> slot.done = true; slot.prepared.complete(false); true }
-                p.setDataSource(RadioFreePD.url(song))
+                val source = cache.source(song)
+                p.setDataSource(source)
                 p.prepareAsync()
                 if (withTimeoutOrNull(12000) { slot.prepared.await() } != true || slot.done) return@launch
                 currentCoroutineContext().ensureActive()
@@ -90,7 +92,13 @@ internal class RadioBed(
                 val pos = if (seek in 0 until limit) seek else Random.nextInt(limit)
                 if (pos > 0) p.seekTo(pos)
                 slot.applyGain(0f)
-                if (!slot.done) { next = slot; misses = 0 }
+                if (!slot.done) {
+                    next = slot; misses = 0
+                    cacheScope?.let { worker ->
+                        cache.prefetch(worker, tracks[cursor])
+                        if (!source.startsWith("/")) cache.prefetch(worker, song)
+                    }
+                }
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { /* Another track on the next tick; never stop speech. */ }
             finally { if (next !== slot) { slot.close(); misses++ } }
@@ -133,6 +141,7 @@ internal class RadioBed(
         covered = playing
         if (running) return
         running = true
+        cacheScope = CoroutineScope(scope.coroutineContext + kotlinx.coroutines.SupervisorJob(scope.coroutineContext[Job]))
         current?.let { if (it.started) it.play() }
         next?.let { if (it.started) it.play() }
         loop = scope.launch {
@@ -145,6 +154,7 @@ internal class RadioBed(
     fun pause() {
         if (!running) return
         running = false
+        cacheScope?.coroutineContext?.get(Job)?.cancel(); cacheScope = null
         loop?.cancel(); loop = null
         loading?.cancel(); loading = null
         current?.pause(); next?.pause()
