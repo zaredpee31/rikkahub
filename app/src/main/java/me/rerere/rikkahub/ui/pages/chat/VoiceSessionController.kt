@@ -107,7 +107,7 @@ class VoiceSessionController(
             try {
                 for ((type, text) in events) {
                     if (type == "ready") controls.update { it.copy(started = android.os.SystemClock.elapsedRealtime()) }
-                    if (call.muted && (type == "partial" || type == "final")) continue
+                    if (call.muted && (type == "speech" || type == "final")) continue
                     when (type) {
                         "error" -> {
                             mutableState.value = VoiceSessionState(VoicePhase.Error, error = text)
@@ -117,7 +117,10 @@ class VoiceSessionController(
                             pending?.cancel()
                             mutableState.value = VoiceSessionState(VoicePhase.Listening)
                         }
-                        "partial" -> {
+                        "silence" -> if (state.value.phase == VoicePhase.Transcribing) {
+                            mutableState.value = VoiceSessionState(VoicePhase.Listening)
+                        }
+                        "speech" -> {
                             pending?.cancel()
                             mutableState.value = VoiceSessionState(VoicePhase.Transcribing)
                         }

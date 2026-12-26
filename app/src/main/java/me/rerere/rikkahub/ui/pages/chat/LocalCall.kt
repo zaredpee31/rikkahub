@@ -14,11 +14,10 @@ import android.media.AudioTrack
 import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.NoiseSuppressor
-import com.k2fsa.sherpa.onnx.OnlineModelConfig
-import com.k2fsa.sherpa.onnx.OnlineRecognizer
-import com.k2fsa.sherpa.onnx.OnlineRecognizerConfig
-import com.k2fsa.sherpa.onnx.OnlineZipformer2CtcModelConfig
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import me.rerere.rikkahub.ui.hooks.LocalSenseVoice
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -40,7 +39,11 @@ import kotlin.math.abs
 import kotlin.math.max
 
 internal class LocalCall(private val context: Context) {
+    @Volatile private var muteEpoch = 0L
     @Volatile var muted = false
+        set(value) {
+            if (field != value) { field = value; muteEpoch++ }
+        }
     @Volatile private var routing: AudioManager? = null
 
     @Suppress("DEPRECATION")
@@ -75,16 +78,6 @@ internal class LocalCall(private val context: Context) {
     @Suppress("DEPRECATION")
     suspend fun listen(event: (String, String) -> Unit) = withContext(Dispatchers.IO) {
         val manager = checkNotNull(context.getSystemService(AudioManager::class.java))
-        val asr = OnlineRecognizer(
-            assetManager = context.assets,
-            config = OnlineRecognizerConfig(
-                modelConfig = OnlineModelConfig(
-                    zipformer2Ctc = OnlineZipformer2CtcModelConfig(model = "call-zh/model.int8.onnx"),
-                    tokens = "call-zh/tokens.txt",
-                ),
-                enableEndpoint = true,
-            ),
-        )
         val previousMode = manager.mode
         val previousSpeaker = manager.isSpeakerphoneOn
         var mic: AudioRecord? = null
@@ -109,54 +102,70 @@ internal class LocalCall(private val context: Context) {
                 noise = NoiseSuppressor.create(recorder.audioSessionId)
                 noise?.setEnabled(true)
             }
-            val stream = asr.createStream()
+            LocalSenseVoice.warm(context)
+            ensureActive()
+            val vad = LocalSenseVoice.detector(context)
             try {
                 recorder.startRecording()
                 check(recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING)
                 event("ready", "")
                 val pcm = ShortArray(640) // 40 ms, same as Fuyue's 1280-byte PCM16 buffer
-                val floats = FloatArray(pcm.size)
-                var last = ""
-                var paused = false
-                while (isActive) {
-                    val count = recorder.read(pcm, 0, pcm.size, AudioRecord.READ_BLOCKING)
-                    ensureActive()
-                    check(count > 0)
-                    if (muted) {
-                        if (!paused) {
-                            asr.reset(stream)
-                            last = ""
-                            speechFrames = 0
+                coroutineScope {
+                    val turns = Channel<Pair<Long, FloatArray>>(capacity = 4)
+                    // Keep capture and barge-in live while the previous utterance is decoded.
+                    val decoder = launch(Dispatchers.Default) {
+                        for ((epoch, samples) in turns) {
+                            if (muted || epoch != muteEpoch) continue
+                            val text = LocalSenseVoice.recognize(context, samples)
+                            ensureActive()
+                            if (!muted && epoch == muteEpoch) {
+                                if (text.isNotBlank()) event("final", text) else event("silence", "")
+                            }
                         }
-                        paused = true
-                        continue
                     }
-                    if (paused) {
-                        paused = false
-                        continue // discard the block already being recorded on unmute
-                    }
-                    if (interrupt(pcm, count)) event("interrupt", "")
-                    for (i in 0 until count) floats[i] = pcm[i] / 32768f
-                    stream.acceptWaveform(if (count == floats.size) floats else floats.copyOf(count), 16000)
-                    while (asr.isReady(stream)) asr.decode(stream)
-                    val text = asr.getResult(stream).text.trim()
-                    if (text.isNotBlank() && text != last) event("partial", text)
-                    last = text
-                    if (asr.isEndpoint(stream)) {
-                        asr.reset(stream)
-                        last = ""
-                        if (text.isNotBlank()) event("final", text)
+                    val window = FloatArray(512)
+                    var used = 0
+                    var epoch = muteEpoch
+                    var detected = false
+                    try {
+                        while (isActive) {
+                            val count = recorder.read(pcm, 0, pcm.size, AudioRecord.READ_BLOCKING)
+                            ensureActive()
+                            check(count > 0)
+                            if (epoch != muteEpoch) {
+                                epoch = muteEpoch
+                                vad.reset(); used = 0; speechFrames = 0; detected = false
+                                continue
+                            }
+                            if (muted) continue
+                            if (interrupt(pcm, count)) event("interrupt", "")
+                            for (i in 0 until count) {
+                                window[used++] = pcm[i] / 32768f
+                                if (used < window.size) continue
+                                used = 0
+                                vad.acceptWaveform(window)
+                                val speaking = vad.isSpeechDetected()
+                                if (speaking && !detected) event("speech", "")
+                                detected = speaking
+                                while (!vad.empty()) {
+                                    val audio = vad.front().samples
+                                    vad.pop()
+                                    if (audio.isNotEmpty() && !muted && epoch == muteEpoch) turns.send(epoch to audio)
+                                }
+                            }
+                        }
+                    } finally {
+                        turns.cancel(); decoder.cancel()
                     }
                 }
             } finally {
-                stream.release()
+                vad.release()
             }
         } finally {
             runCatching { mic?.stop() }
             echo?.release()
             noise?.release()
             mic?.release()
-            asr.release()
             routing = null
             manager.isSpeakerphoneOn = previousSpeaker
             manager.mode = previousMode

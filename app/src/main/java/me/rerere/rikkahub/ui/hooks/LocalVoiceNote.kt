@@ -8,17 +8,12 @@ import android.media.AudioManager
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
-import com.k2fsa.sherpa.onnx.OnlineModelConfig
-import com.k2fsa.sherpa.onnx.OnlineRecognizer
-import com.k2fsa.sherpa.onnx.OnlineRecognizerConfig
-import com.k2fsa.sherpa.onnx.OnlineZipformer2CtcModelConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -35,7 +30,7 @@ import java.nio.ByteOrder
 import java.util.UUID
 import kotlin.math.sqrt
 
-/** One press = one PCM buffer and one stream. Only release commits a message. */
+/** Capture first, transcribe on release. Only chat notes retain the original WAV. */
 internal class LocalVoiceNote(
     private val context: Context, private val scope: CoroutineScope, private val textOnly: Boolean = false
 ) : CustomAsrState {
@@ -54,7 +49,6 @@ internal class LocalVoiceNote(
     override val state = status.asStateFlow()
     private var session: Job? = null
     private var send: ((String, String) -> Unit)? = null
-    private var model: OnlineRecognizer? = null
 
     // Main thread owns the session; native calls run in a single sequential decoder.
     override fun begin(onError: ((String) -> Unit)?): Boolean {
@@ -122,17 +116,13 @@ internal class LocalVoiceNote(
 
     fun dispose() {
         cancel()
-        val job = session
-        if (job == null) return
-        job.invokeOnCompletion { model?.release(); model = null }
     }
 
     @SuppressLint("MissingPermission")
     private suspend fun record(): Pair<ByteArray, String> = coroutineScope {
         val pcm = ByteArrayOutputStream()
-        // Stop microphone reads independently of model loading. Queue bounded by 60s of PCM.
-        val chunks = Channel<ShortArray>(capacity = 1500)
-        val capture = launch(Dispatchers.IO) {
+        val preload = async { LocalSenseVoice.warm(context) }
+        withContext(Dispatchers.IO) {
             val min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
             require(min > 0)
             // Use Android's recognition input rather than call echo/noise processing for voice notes.
@@ -163,56 +153,25 @@ internal class LocalVoiceNote(
                     }
                     pcm.write(bytes.array(), 0, count * 2)
                     val level = (sqrt(energy / count) / 6500.0).toFloat().coerceIn(0f, 1f)
-                    status.update { it.copy(amplitudes = it.amplitudes.takeLast(13) + level) }
-                    chunks.send(buf.copyOf(count))
+                    val seconds = (RATE * 60 - remaining) / RATE
+                    status.update { it.copy(amplitudes = it.amplitudes.takeLast(13) + level,
+                        transcript = "%02d:%02d".format(seconds / 60, seconds % 60)) }
                 }
             } finally {
                 runCatching { mic.stop() }
                 mic.release()
-                chunks.close()
             }
         }
-        val text = withContext(Dispatchers.Default) {
-            val engine = model ?: OnlineRecognizer(
-                assetManager = context.assets,
-                config = OnlineRecognizerConfig(
-                    modelConfig = OnlineModelConfig(
-                        zipformer2Ctc = OnlineZipformer2CtcModelConfig(model = "call-zh/model.int8.onnx"),
-                        tokens = "call-zh/tokens.txt",
-                    ),
-                    enableEndpoint = false,
-                ),
-            ).also { model = it }
-            ensureActive()
-            val stream = engine.createStream()
-            try {
-                val decoder = currentCoroutineContext()
-                fun decode() {
-                    while (engine.isReady(stream)) {
-                        decoder.ensureActive()
-                        engine.decode(stream)
-                    }
-                }
-                for (chunk in chunks) {
-                    ensureActive()
-                    stream.acceptWaveform(FloatArray(chunk.size) { chunk[it] / 32768f }, RATE)
-                    decode()
-                    val partial = engine.getResult(stream).text.replace("<unk>", "…").trim()
-                    status.update { it.copy(transcript = partial) }
-                }
-                ensureActive()
-                // Synthetic silence flushes the last chunk; never recorded or played.
-                stream.acceptWaveform(FloatArray(RATE / 2), RATE)
-                stream.inputFinished()
-                decode()
-                val finalText = engine.getResult(stream).text.trim()
-                if (finalText.replace("<unk>", "").isBlank()) "" else finalText.replace("<unk>", "…")
-            } finally {
-                stream.release()
-            }
+        ensureActive()
+        val audio = pcm.toByteArray()
+        if (audio.isEmpty()) return@coroutineScope audio to ""
+        status.update { it.copy(transcript = "正在识别…") }
+        preload.await()
+        val samples = withContext(Dispatchers.Default) {
+            val words = ByteBuffer.wrap(audio).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+            FloatArray(words.remaining()) { words.get().toFloat() / 32768f }
         }
-        capture.join()
-        pcm.toByteArray() to text
+        audio to LocalSenseVoice.recognize(context, samples)
     }
 
     private fun wav(pcm: ByteArray): ByteArray = ByteBuffer.allocate(44 + pcm.size)

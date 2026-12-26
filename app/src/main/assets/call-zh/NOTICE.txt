@@ -1,8 +1,13 @@
 Offline Chinese ASR: k2-fsa/sherpa-onnx, Apache-2.0
 https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-static-link-onnxruntime-2.0.4.aar
 SHA256 0a8a733aeec4da28f0a22375606ee1c7d8b9c7125babd707a9a0d4e3a3975087
-Chinese streaming CTC model (model.int8.onnx and tokens.txt), Apache-2.0
-https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-small-ctc-zh-int8-2025-04-01
-https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-streaming-zipformer-small-ctc-zh-int8-2025-04-01.tar.bz2
-Archive SHA256 b3b309f7ce4a737195fcc6963ea19b0653a7d3401580af5ae0d3e284cbb71f0b
+Offline SenseVoice zh-en-ja-ko-yue INT8 2025-09-09, Apache-2.0
+https://huggingface.co/ASLP-lab/WSYue-ASR/tree/main/sensevoice_small_yue
+https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09.tar.bz2
+Archive SHA256 7305f7905bfcf77fa0b39388a313f3da35c68d971661a65475b56fb2162c8e63
+Model SHA256 12ca1a2ae7ecf3e0019ef2822307ee0b5cadc9196569e379b4c4026f8205276d
+Tokens SHA256 f449eb28dc567533d7fa59be34e2abca8784f771850c78a47fb731a31429a1dc
+Silero VAD, MIT, see SILERO-LICENSE.txt
+https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx
+SHA256 9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6
 Android call audio adapted from https://github.com/TangfanOVO/fuyue/tree/1ceafdb0fea21b927a37127eaf4b6cd04eb0eb06 (AGPL-3.0).

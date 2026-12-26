@@ -14,6 +14,17 @@ plugins {
     alias(libs.plugins.baselineprofile)
 }
 
+// The verified SenseVoice ONNX exceeds GitHub's per-file limit. Generate one assets
+// directory for all variants, so install and first launch never need a model server.
+val senseAssets = layout.buildDirectory.dir("generated/sensevoice/assets")
+val senseHelper = layout.projectDirectory.file("prepare_sensevoice.py")
+val prepareSenseVoice = tasks.register<Exec>("prepareSenseVoice") {
+    val helper = senseHelper
+    inputs.file(helper)
+    outputs.dir(senseAssets)
+    commandLine("python3", helper.asFile.absolutePath, senseAssets.get().asFile.absolutePath)
+}
+
 android {
     namespace = "me.rerere.rikkahub"
     compileSdk {
@@ -112,6 +123,7 @@ android {
         buildConfig = true
     }
     sourceSets {
+        getByName("main").assets.srcDir(senseAssets.get().asFile)
         getByName("androidTest").assets.srcDirs("$projectDir/schemas")
     }
     androidResources {
@@ -151,6 +163,8 @@ baselineProfile {
 
 // baselineprofile 插件按 release 复制出 nonMinifiedRelease 时只关掉 isMinifyEnabled，关不掉 optimization，
 // 不手动关的话生成用的包会被 R8 内联、合并类，profile 里记下的是优化后的类和方法
+tasks.named("preBuild").configure { dependsOn(prepareSenseVoice) }
+
 androidComponents {
     finalizeDsl { extension ->
         extension.buildTypes.findByName("nonMinifiedRelease")?.optimization?.enable = false

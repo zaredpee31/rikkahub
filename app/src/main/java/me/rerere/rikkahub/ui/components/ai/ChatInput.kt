@@ -241,7 +241,7 @@ fun ChatInput(
     }
     val voiceNotices = androidx.compose.runtime.rememberCoroutineScope()
 
-    // A partial is for display only. Commit once, after finishing the local stream.
+    // The recording card shows elapsed time. Recognition starts on release.
     var holdMode by remember { mutableStateOf(false) }
     val holding = asrState.isRecording
     var holdCancelling by remember { mutableStateOf(false) }
