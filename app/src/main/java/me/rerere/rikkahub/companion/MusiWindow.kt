@@ -218,15 +218,9 @@ internal fun MusiWindowDeck(owner: String, chatId: String, active: Boolean, stat
                         state.loading -> "加载中"
                         else -> "点击选歌"
                     }
-                    Text(status, Modifier.padding(start = u * 15).width(u * (if (fm) 186 else 286)), fontSize = 10.sp,
+                    Text(status, Modifier.padding(start = u * 15).width(u * 286), fontSize = 10.sp,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color(0xFF41464C))
                 }
-            }
-            if (fm) Box(Modifier.offset(x = u * 450).width(u * 120).fillMaxHeight()
-                .clickable(role = Role.Button) { expanded = true }, contentAlignment = Alignment.Center) {
-                Text("插话", color = Color(0xFF9C5477), fontSize = 10.sp, fontWeight = FontWeight.Bold,
-                    maxLines = 1, modifier = Modifier.background(Color(0xFFF8E9F0), RoundedCornerShape(12.dp))
-                        .padding(horizontal = 5.dp, vertical = 3.dp))
             }
             Column(Modifier.align(Alignment.CenterStart).offset(x = u * 572).width(u * 179), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("${(ms / 60000).toString().padStart(2, '0')}:${(ms / 1000 % 60).toString().padStart(2, '0')}",
