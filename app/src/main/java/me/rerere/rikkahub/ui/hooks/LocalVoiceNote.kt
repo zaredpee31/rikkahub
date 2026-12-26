@@ -57,10 +57,11 @@ internal class LocalVoiceNote(
     private var model: OnlineRecognizer? = null
 
     // Main thread owns the session; native calls run in a single sequential decoder.
-    override fun begin(): Boolean {
+    override fun begin(onError: ((String) -> Unit)?): Boolean {
         if (!scope.isActive || session?.isCompleted == false) return false
         if (audioManager.requestAudioFocus(audioFocusRequest) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
-            status.value = ASRState(isAvailable = true, errorMessage = "暂时无法录音")
+            if (onError != null) onError("暂时无法录音")
+            else status.value = ASRState(isAvailable = true, errorMessage = "暂时无法录音")
             return false
         }
         status.value = ASRState(status = ASRStatus.Listening, isAvailable = true)
@@ -69,6 +70,8 @@ internal class LocalVoiceNote(
             var error: String? = null
             try {
                 val (audio, text) = record()
+                ensureActive()
+                if (send == null) return@launch
                 if (audio.isEmpty() || text.isBlank()) {
                     error = "没听清，再说一次"
                     return@launch
@@ -97,7 +100,10 @@ internal class LocalVoiceNote(
                 runCatching { audioManager.abandonAudioFocusRequest(audioFocusRequest) }
                 runCatching { pending?.delete() }
                 send = null
-                status.value = ASRState(isAvailable = true, errorMessage = error)
+                val failure = error?.takeIf { isActive }
+                // Radio uses its own state to show inline errors; never replay a chat toast.
+                status.value = ASRState(isAvailable = true, errorMessage = if (onError == null) failure else null)
+                if (failure != null) onError?.invoke(failure)
             }
         }
         return true
@@ -129,7 +135,8 @@ internal class LocalVoiceNote(
         val capture = launch(Dispatchers.IO) {
             val min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
             require(min > 0)
-            val mic = AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, RATE,
+            // Use Android's recognition input rather than call echo/noise processing for voice notes.
+            val mic = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE,
                 AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(8192, min * 2))
             try {
                 ensureActive()
@@ -190,7 +197,7 @@ internal class LocalVoiceNote(
                     ensureActive()
                     stream.acceptWaveform(FloatArray(chunk.size) { chunk[it] / 32768f }, RATE)
                     decode()
-                    val partial = engine.getResult(stream).text.trim()
+                    val partial = engine.getResult(stream).text.replace("<unk>", "…").trim()
                     status.update { it.copy(transcript = partial) }
                 }
                 ensureActive()
@@ -198,7 +205,8 @@ internal class LocalVoiceNote(
                 stream.acceptWaveform(FloatArray(RATE / 2), RATE)
                 stream.inputFinished()
                 decode()
-                engine.getResult(stream).text.trim()
+                val finalText = engine.getResult(stream).text.trim()
+                if (finalText.replace("<unk>", "").isBlank()) "" else finalText.replace("<unk>", "…")
             } finally {
                 stream.release()
             }

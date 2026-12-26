@@ -115,6 +115,7 @@ import me.rerere.ai.ui.UIMessagePart
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.coroutines.launch
 import me.rerere.asr.ASRStatus
 import me.rerere.rikkahub.ui.components.message.HoldToTalk
 import me.rerere.rikkahub.ui.components.message.RecordingCard
@@ -238,11 +239,7 @@ fun ChatInput(
             else -> {}
         }
     }
-    LaunchedEffect(asrState.errorMessage) {
-        asrState.errorMessage?.takeIf { it.isNotBlank() }?.let { message ->
-            toaster.show(message = message, type = ToastType.Error)
-        }
-    }
+    val voiceNotices = androidx.compose.runtime.rememberCoroutineScope()
 
     // A partial is for display only. Commit once, after finishing the local stream.
     var holdMode by remember { mutableStateOf(false) }
@@ -441,7 +438,11 @@ fun ChatInput(
 
                                     else -> {
                                         holdCancelling = false
-                                        asr.begin()
+                                        asr.begin { message ->
+                                            voiceNotices.launch {
+                                                toaster.show(message = message, type = ToastType.Error)
+                                            }
+                                        }
                                     }
                                 }
                             },

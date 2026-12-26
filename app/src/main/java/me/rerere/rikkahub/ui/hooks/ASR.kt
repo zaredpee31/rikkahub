@@ -19,7 +19,8 @@ fun rememberCustomAsrState(): CustomAsrState {
 
 interface CustomAsrState {
     val state: StateFlow<ASRState>
-    fun begin(): Boolean
+    // A caller may own the error event instead of retaining it in the activity state.
+    fun begin(onError: ((String) -> Unit)? = null): Boolean
     fun finish(deliver: (String, String) -> Unit)
     fun cancel()
 }
