@@ -7,7 +7,6 @@ import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
-import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -76,15 +75,13 @@ private class RadioBrain(val app: Context, val owner: String, val chat: String) 
         write = { prefs.edit().putString("programs", it).apply() },
         key = { raw -> radioKey(simplify.value(raw)) }
     )
-    val program = RadioProgram(desk, ::generate, ::webEnabled, ::search, ::library,
-        { prefs.getString("anchor", null) }, { prefs.edit().putString("anchor", it).apply() },
-        catalog = { query ->
-            // Metadata only. Do not enable TogetherMusic or replace the chat's search results.
-            TogetherMusic.catalog("search", query).map { Tune(it.name, it.artist) }
-        })
-    private fun library(): List<Tune> = runCatching {
-        TogetherMusic.radioLibrary(app).map { Tune(it.name, it.artist) }.distinctBy { it.key }
-    }.getOrDefault(emptyList())
+    private val music by lazy {
+        app.assets.open("radio-freepd.tsv").bufferedReader().useLines { lines ->
+            lines.mapNotNull(RadioFreePD::parse).toList()
+        }
+    }
+    val program = RadioProgram(desk, ::generate, ::webEnabled, ::search, { music },
+        { prefs.getString("anchor", null) }, { prefs.edit().putString("anchor", it).apply() })
     private suspend fun webEnabled(): Boolean = withContext(Dispatchers.IO) {
         val koin = GlobalContext.get()
         val settings = koin.get<SettingsStore>().awaitLoaded()
@@ -129,7 +126,7 @@ private class RadioBrain(val app: Context, val owner: String, val chat: String) 
     }
 }
 
-private class RadioMix(private val app: Context) {
+private class RadioMix {
     fun stopAll() { held = true; close() }
     private var player: MediaPlayer? = null
     private var ready = false
@@ -155,9 +152,8 @@ private class RadioMix(private val app: Context) {
     }
     // Prepare separately. A failed or cancelled handover must not cut the current track.
     suspend fun start(tune: Tune): Boolean {
-        val song = runCatching { TogetherMusic.radioLibrary(app).firstOrNull {
-            it.name == tune.name && it.artist == tune.artist
-        } }.getOrNull() ?: return false
+        currentCoroutineContext().ensureActive()
+        if (tune.path.isEmpty()) return false
         val candidate = runCatching { MediaPlayer() }.getOrNull() ?: return false
         val prepared = CompletableDeferred<Boolean>()
         try {
@@ -170,7 +166,7 @@ private class RadioMix(private val app: Context) {
                 if (player === candidate) close()
                 true
             }
-            candidate.setDataSource(app, Uri.parse(song.url))
+            candidate.setDataSource(RadioFreePD.url(tune))
             candidate.prepareAsync()
             if (withTimeoutOrNull(12000) { prepared.await() } != true || held) return false
             currentCoroutineContext().ensureActive()
@@ -242,8 +238,7 @@ internal object RadioDirector {
         stop()
         val app = context.applicationContext
         if (TogetherMusic.state.value.enabled) TogetherMusic.close()
-        TogetherMusic.init(app)
-        owner = who; chat = id; brain = RadioBrain(app, who, id); mix = RadioMix(app)
+        owner = who; chat = id; brain = RadioBrain(app, who, id); mix = RadioMix()
         manager = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         resume()
     }
@@ -294,10 +289,13 @@ internal object RadioDirector {
             val old = audio.current
             val pick = b.program.change(host, old, hint, track)
             ensureActive()
-            if (pick == null || (old != null && !audio.start(pick))) {
-                android.widget.Toast.makeText(b.app, "没有其他匹配的可播曲目", android.widget.Toast.LENGTH_SHORT).show()
+            if (pick == null) {
+                android.widget.Toast.makeText(b.app, "免费曲库没有其他匹配曲目", android.widget.Toast.LENGTH_SHORT).show()
             } else if (old != null) {
-                b.program.switched(host, pick)
+                val options = if (track == null && hint.isBlank()) b.program.attempts(pick) else listOf(pick)
+                val next = options.firstOrNull { it.key != old.key && audio.start(it) }
+                if (next != null) b.program.switched(host, next)
+                else android.widget.Toast.makeText(b.app, "在线音乐暂时没加载出来", android.widget.Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -375,8 +373,13 @@ internal object RadioDirector {
                         speak(copy, program.label.ifEmpty { "阿辞正在说话" })
                     }
                     if (program.owesSong) {
+                        title = "音乐准备中…"
                         val next = program.atBreak()
-                        if (next != null && audio.start(next)) program.started(host, next)
+                        if (next != null) {
+                            val playing = program.attempts(next).firstOrNull { audio.start(it) }
+                            if (playing != null) program.started(host, playing)
+                            else android.widget.Toast.makeText(b.app, "在线音乐暂时没加载出来", android.widget.Toast.LENGTH_SHORT).show()
+                        }
                         if (!audio.live) program.crossed(host, "")
                     }
                     if (audio.live) {

@@ -40,9 +40,13 @@ internal enum class Show(val title: String, val minutes: Int, val size: Int, val
     val played: Map<String, Long> = emptyMap()
 )
 internal data class Assignment(val id: Show, val subject: String?, val avoid: List<String>, val items: List<NewsItem>)
-internal data class Tune(val name: String, val artist: String = "") {
+internal data class Tune(
+    val name: String, val artist: String = "", val genre: String = "",
+    val album: String = "", val path: String = ""
+) {
     val label get() = if (artist.isBlank()) name else "$artist — $name"
-    val key get() = radioKey(label).ifEmpty { label }
+    val key: String = radioKey(label).ifEmpty { label }
+    val entry get() = listOf(label, genre, album).filter { it.isNotEmpty() }.joinToString(" · ")
 }
 
 internal class RadioDesk(

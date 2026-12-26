@@ -84,22 +84,20 @@ class RadioDeskTest {
         val radio = RadioProgram(d, { _, _ -> error("空库不选歌") }, { false }, { emptyList() }, { emptyList() }, { null }, {})
         assertNull(radio.change(this,null,"")); assertNull(radio.atBreak())
     }
-    @Test fun hostLooksUpNamedSongWithoutChatPlayer() = runBlocking {
-        val song = Tune("甲 - 样曲", "本地音频")
-        val seen = mutableListOf<String>()
-        val radio = RadioProgram(d, { _, _ -> error("named song bypasses free selection") },
-            { false }, { emptyList() }, { listOf(song) }, { null }, {},
-            catalog = { q -> seen.add(q); listOf(Tune("样曲", "甲")) })
-        assertEquals(song, radio.change(this, null, "", TrackNote("", "样曲")))
-        assertEquals(listOf("样曲"), seen)
+    @Test fun stationUsesFreePdWithoutChatPlayer() = runBlocking {
+        val song = requireNotNull(RadioFreePD.parse("And Just Like That\tBryan Teoh\tUpbeat\t\tUpbeat/And%20Just%20Like%20That.mp3"))
+        val radio = RadioProgram(d, { _, _ -> error("direct request needs no second model") },
+            { false }, { emptyList() }, { listOf(song) }, { null }, {})
+        assertEquals(song, radio.change(this, null, "", TrackNote("", "And Just Like That")))
         assertEquals(song, radio.atBreak())
-        assertNull(radio.change(this, song, "", TrackNote("甲", "样曲")))
+        assertTrue(RadioFreePD.url(song).endsWith("/Upbeat/And%20Just%20Like%20That.mp3"))
+        assertNull(radio.change(this, song, "", TrackNote("Bryan Teoh", "And Just Like That")))
+        assertNull(radio.change(this, null, "", TrackNote("Other", "And Just Like That")))
     }
-    @Test fun metadataIsNotAudioAndVersionsMustMatch() {
-        val want = TrackNote("甲", "样曲")
-        val hit = Tune("样曲", "甲")
-        assertNull(resolveRadioSong(want, listOf(hit), emptyList(), null))
-        assertNull(resolveRadioSong(want, listOf(hit), listOf(Tune("样曲", "乙"), Tune("样曲现场", "甲")), null))
-        assertEquals(hit, resolveRadioSong(want, emptyList(), listOf(hit), null))
+    @Test fun freePdIndexAndVariety() {
+        assertNull(RadioFreePD.parse("a\tb\tc\t\thttps://example.org/song.mp3"))
+        val songs = (1..150).map { Tune("track$it", genre = if (it == 150) "World" else "Zoned") }
+        val sampled = RadioFreePD.sample(songs, "track149")
+        assertEquals(80, sampled.size); assertTrue(songs.last() in sampled); assertTrue(songs[148] in sampled)
     }
 }

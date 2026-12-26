@@ -18,7 +18,6 @@ internal class RadioProgram(
     private val library: () -> List<Tune>,
     private val lastAnchor: () -> String?,
     private val fired: (String) -> Unit,
-    private val catalog: suspend (String) -> List<Tune> = { emptyList() }
 ) {
     private val history = ArrayDeque<String>()
     private var said = 0
@@ -32,6 +31,7 @@ internal class RadioProgram(
     private val buffer = ArrayDeque<Line>()
     private val queue = ArrayDeque<Tune>()
     private var explicit = false
+    private var pinned = false
     private var generation = 0
     private var musicVersion = 0
     private var ahead: Deferred<Unit>? = null
@@ -70,8 +70,8 @@ internal class RadioProgram(
         }
     }
     private suspend fun make(req: Pair<Show, String?>?): Airing? {
-        val songs = library().shuffled().take(80)
         return desk.plan(web, req?.first, req?.second) { a ->
+            val songs = if (a.id == Show.record) library().filter { it.album.isNotBlank() }.shuffled() else emptyList()
             val raw = generate(RadioCopy.plan(a, songs), false)
             currentCoroutineContext().ensureActive()
             readRadioObject<Outline>(raw)
@@ -166,7 +166,7 @@ internal class RadioProgram(
         return result
     }
     private fun clearMusic() {
-        musicVersion++; picking?.cancel(); queue.clear(); pickedFor = null; explicit = false
+        musicVersion++; picking?.cancel(); queue.clear(); pickedFor = null; explicit = false; pinned = false
     }
     fun prime(scope: CoroutineScope, live: Tune?, hint: String = "") {
         if (hint.isNotBlank()) clearMusic()
@@ -174,19 +174,13 @@ internal class RadioProgram(
         val exact = pickedFor
         val version = musicVersion
         if (exact != null) {
-            picking = scope.async {
-                val query = listOf(exact.title, exact.artist).map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" ")
-                val hits = if (query.length in 1..150 && '\n' !in query && "://" !in query) {
-                    radioAttempt { catalog(query) }.orEmpty()
-                } else emptyList()
-                currentCoroutineContext().ensureActive()
-                if (version != musicVersion) return@async
-                val pick = resolveRadioSong(exact, hits, library(), live)
-                if (pick != null) queue.addLast(pick)
-            }
-            return
+            val hit = RadioFreePD.find(exact, library(), live)
+            if (hit != null) { queue.addLast(hit); return }
+            // A listener request must never silently become another song.
+            if (pinned) return
+            pickedFor = null
         }
-        val options = desk.choices(library(), live).take(80)
+        val options = RadioFreePD.sample(desk.choices(library(), live), hint)
         if (options.isEmpty()) return
         if (options.size <= 2 && hint.isBlank()) {
             queue.addAll(options)
@@ -204,13 +198,13 @@ internal class RadioProgram(
     }
     suspend fun change(scope: CoroutineScope, live: Tune?, hint: String, track: TrackNote? = null): Tune? {
         val named = track?.takeIf { it.title.isNotBlank() }
-        if (named != null || (pickedFor != null && queue.isEmpty())) clearMusic()
-        if (named != null) pickedFor = named
+        if (named != null || pickedFor != null) clearMusic()
+        if (named != null) { pickedFor = named; pinned = true }
         prime(scope, live, if (named != null) "" else hint)
         picking?.takeIf { it.isActive }?.await()
         val songs = library()
         while (queue.isNotEmpty() && (queue.first() !in songs || queue.first().key == live?.key)) queue.removeFirst()
-        if (named != null) pickedFor = null
+        if (named != null) { pickedFor = null; pinned = false }
         if (live == null) { explicit = queue.isNotEmpty(); return queue.firstOrNull() }
         return queue.removeFirstOrNull()
     }
@@ -219,35 +213,30 @@ internal class RadioProgram(
         started(scope, song)
         crossed(scope, song.label)
     }
-    fun atBreak(): Tune? {
+    suspend fun atBreak(): Tune? {
+        val targeted = explicit || pickedFor != null
+        if (queue.isEmpty() && picking?.isActive == true) {
+            kotlinx.coroutines.withTimeoutOrNull(1500L) { picking?.await() }
+        }
+        if (queue.isEmpty() && !targeted) {
+            clearMusic()
+            desk.choices(library(), liveTune).firstOrNull()?.let { queue.addLast(it) }
+        }
+        pinned = targeted
         explicit = false; liveTune = null
         if (pickedFor != null) { pickedFor = null; musicVersion++; picking?.cancel() }
         return queue.removeFirstOrNull()
     }
+    fun attempts(next: Tune): List<Tune> {
+        if (pinned) return listOf(next)
+        val backup = queue.firstOrNull() ?: desk.choices(library(), next).firstOrNull()
+        return listOfNotNull(next, backup).distinctBy { it.key }
+    }
     fun started(scope: CoroutineScope, song: Tune) {
+        pinned = false
+        queue.removeAll { it.key == song.key }
         liveTune = song
         desk.started(song)
         if (desk.current?.id != Show.record) prime(scope, song)
     }
-}
-
-// Directory titles may disambiguate versions, but never supply a playable URI.
-internal fun resolveRadioSong(wanted: TrackNote, hits: List<Tune>, available: List<Tune>, live: Tune?): Tune? {
-    val title = radioKey(wanted.title)
-    val artist = radioKey(wanted.artist)
-    if (title.isEmpty()) return null
-    val grants = available.filterNot { it.key == live?.key }
-    val candidates = hits.filter { radioKey(it.name) == title && (artist.isEmpty() || radioKey(it.artist) == artist) }
-    for (hit in candidates + Tune(wanted.title, wanted.artist)) {
-        val who = radioKey(hit.artist)
-        val match = grants.firstOrNull { song ->
-            val author = radioKey(song.artist)
-            val file = radioKey(song.name)
-            if (author.isEmpty() || song.artist == "本地音频") {
-                if (who.isEmpty()) file == title else file == who + title || file == title + who
-            } else file == title && (who.isEmpty() || who == author)
-        }
-        if (match != null) return match
-    }
-    return null
 }
