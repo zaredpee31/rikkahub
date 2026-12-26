@@ -40,6 +40,15 @@ import kotlin.math.abs
 import kotlin.math.max
 
 internal class LocalCall(private val context: Context) {
+    @Volatile var muted = false
+    @Volatile private var routing: AudioManager? = null
+
+    @Suppress("DEPRECATION")
+    fun route(speaker: Boolean): Boolean {
+        val manager = routing ?: return false
+        return runCatching { manager.isSpeakerphoneOn = speaker }.isSuccess
+    }
+
     private var track: AudioTrack? = null
     private var speechFrames = 0
 
@@ -85,6 +94,7 @@ internal class LocalCall(private val context: Context) {
             ensureActive()
             manager.mode = AudioManager.MODE_IN_COMMUNICATION
             manager.isSpeakerphoneOn = true
+            routing = manager
             val min = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
             check(min > 0)
             val recorder = AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, 16000,
@@ -107,10 +117,24 @@ internal class LocalCall(private val context: Context) {
                 val pcm = ShortArray(640) // 40 ms, same as Fuyue's 1280-byte PCM16 buffer
                 val floats = FloatArray(pcm.size)
                 var last = ""
+                var paused = false
                 while (isActive) {
                     val count = recorder.read(pcm, 0, pcm.size, AudioRecord.READ_BLOCKING)
                     ensureActive()
                     check(count > 0)
+                    if (muted) {
+                        if (!paused) {
+                            asr.reset(stream)
+                            last = ""
+                            speechFrames = 0
+                        }
+                        paused = true
+                        continue
+                    }
+                    if (paused) {
+                        paused = false
+                        continue // discard the block already being recorded on unmute
+                    }
                     if (interrupt(pcm, count)) event("interrupt", "")
                     for (i in 0 until count) floats[i] = pcm[i] / 32768f
                     stream.acceptWaveform(if (count == floats.size) floats else floats.copyOf(count), 16000)
@@ -133,6 +157,7 @@ internal class LocalCall(private val context: Context) {
             noise?.release()
             mic?.release()
             asr.release()
+            routing = null
             manager.isSpeakerphoneOn = previousSpeaker
             manager.mode = previousMode
         }

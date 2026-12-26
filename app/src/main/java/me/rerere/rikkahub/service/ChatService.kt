@@ -218,6 +218,96 @@ class ChatService(
 
     fun getConversationJobs(): Flow<Map<Uuid, Job?>> = sessionManager.getConversationJobs()
 
+    /** One instance per call. No live turn enters the queue, repository or chat notifications. */
+    internal inner class PhoneCall(private val original: Conversation) {
+        private val recent = mutableListOf<UIMessage>()
+        private var digest = ""
+        private var closed = false
+        private var turn: ChatTurnContext? = null
+
+        private fun material(lines: List<UIMessage>) = buildString {
+            if (digest.isNotEmpty()) appendLine("此前小结：$digest")
+            for (line in lines) {
+                append(if (line.role == MessageRole.USER) "用户：" else "助手：")
+                appendLine(line.toText())
+            }
+        }
+
+        // Called on the UI scope; suspend points return to that scope before mutating the buffer.
+        suspend fun answer(text: String): String {
+            check(!closed)
+            recent.add(UIMessage.user(text))
+            val ctx = turn ?: requestFactory.createContext(settingsStore.awaitLoaded(), original).also { turn = it }
+            if (recent.size > 24 || recent.sumOf { it.toText().length } > 6000) {
+                val count = recent.size - 3
+                if (count > 0) {
+                    val input = material(recent.take(count))
+                    digest = withContext(Dispatchers.IO) { requestFactory.summarizeCall(ctx, input) }
+                    recent.subList(0, count).clear()
+                }
+            }
+            val history = buildList<UIMessage> {
+                addAll(original.currentMessages)
+                if (digest.isNotBlank()) add(UIMessage.assistant("本次通话前情：$digest"))
+                addAll(recent)
+            }
+            val (request, hooks) = requestFactory.createAgent(ctx, history, MutableStateFlow(null))
+            var reply: UIMessage? = null
+            runAgent(request, hooks).flowOn(Dispatchers.IO).collect { event ->
+                when (event) {
+                    is AgentEvent.MessageUpdated -> reply = event.message
+                    is AgentEvent.Finished -> check(event.reason !is AgentFinishReason.AwaitingApproval)
+                    is AgentEvent.Retrying -> Unit
+                }
+            }
+            return me.rerere.rikkahub.companion.CikeTrace.plain(reply?.toText().orEmpty()).trim()
+        }
+
+        fun heard(text: String) {
+            if (!closed) recent.add(UIMessage.assistant(text))
+        }
+
+        fun finish(duration: String) {
+            if (closed) return
+            closed = true
+            if (recent.isEmpty() && digest.isBlank()) return
+            val input = material(recent)
+            recent.clear()
+            val id = original.id
+            val existingTurn = turn
+            appScope.launch {
+                try {
+                    val ctx = existingTurn ?: requestFactory.createContext(settingsStore.awaitLoaded(), original)
+                    val summary = withContext(Dispatchers.IO) {
+                        kotlinx.coroutines.withTimeout(90_000L) { requestFactory.summarizeCall(ctx, input) }
+                    }
+                    val note = UIMessage.assistant("通话摘要：$summary").copy(
+                        modelId = ctx.model.id, homeNote = "☎  语音通话 · $duration",
+                    )
+                    withLoadedSession<Unit>(id, createIfMissing = false) { session ->
+                        session.update { latest ->
+                            // If a new turn started while the summary was pending, keep its
+                            // user and assistant together, after the call. Never replace a branch.
+                            val anchor = original.messageNodes.lastOrNull()?.id
+                            val at = if (anchor == null) 0 else {
+                                val index = latest.messageNodes.indexOfLast { it.id == anchor }
+                                check(index >= 0) { "通话所在的聊天位置已变更" }
+                                index + 1
+                            }
+                            val nodes = latest.messageNodes.toMutableList()
+                            nodes.add(at, note.toMessageNode())
+                            latest.copy(messageNodes = nodes, updateAt = Instant.now())
+                        }
+                        session.flush()
+                    }
+                } catch (e: Exception) {
+                    if (e is CancellationException && e !is kotlinx.coroutines.TimeoutCancellationException) throw e
+                    addError(error = IllegalStateException("通话摘要未能保存，未保留通话原文"), conversationId = id)
+                }
+            }
+        }
+    }
+
     /** 家里的主动消息：服务器上阿辞说的话写进指定会话。按 id 去重，会话不存在返回 false。 */
     suspend fun receiveHomeMessage(conversationId: Uuid, message: UIMessage, expected:String?=null, until:Long=0): Boolean {
         if (!conversationRepo.existsConversationById(conversationId)) return false

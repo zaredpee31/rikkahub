@@ -39,6 +39,7 @@ fun rememberVoiceModeStarter(vm: ChatVM, settings: Settings): () -> Unit {
     val voice = vm.voiceSession
     val selected = settings.getSelectedTTSProvider() as? TTSProviderSetting.MiniMax
     val state by voice.state.collectAsStateWithLifecycle()
+    var folded by remember(vm) { mutableStateOf(false) }
     var setup by remember(vm) { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -67,7 +68,7 @@ fun rememberVoiceModeStarter(vm: ChatVM, settings: Settings): () -> Unit {
         AlertDialog(
             onDismissRequest = { setup = false },
             title = { Text("打电话") },
-            text = { Text("手机本地识别，沿用当前会话和 MiniMax 音色。文字会保存在聊天里。切到后台会结束通话。") },
+            text = { Text("手机本地识别，沿用当前会话和 MiniMax 音色。聊天里只留通话摘要，长通话和挂断时会用当前模型总结。切到后台会结束通话。") },
             confirmButton = {
                 TextButton(onClick = {
                     val reason = blocked()
@@ -79,7 +80,8 @@ fun rememberVoiceModeStarter(vm: ChatVM, settings: Settings): () -> Unit {
                         lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) -> {
                             setup = false
                             tts.stop()
-                            voice.startLive(context, selected)
+                            folded = false
+                            voice.startLive(context, selected, vm.newPhoneCall())
                         }
                     }
                 }) { Text("拨打") }
@@ -89,6 +91,10 @@ fun rememberVoiceModeStarter(vm: ChatVM, settings: Settings): () -> Unit {
     }
 
     if (state.isActive) {
+        if (!folded) {
+            val assistant by vm.assistant.collectAsStateWithLifecycle()
+            CallCard(settings, assistant, voice, state.phase) { folded = true }
+        }
         val view = LocalView.current
         DisposableEffect(view) {
             val previous = view.keepScreenOn
@@ -96,5 +102,5 @@ fun rememberVoiceModeStarter(vm: ChatVM, settings: Settings): () -> Unit {
             onDispose { view.keepScreenOn = previous }
         }
     }
-    return { setup = true }
+    return { if (voice.state.value.isActive) folded = false else setup = true }
 }

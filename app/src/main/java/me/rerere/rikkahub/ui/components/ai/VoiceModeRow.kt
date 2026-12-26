@@ -60,6 +60,7 @@ internal fun VoiceModeRow(
                     color = c.mute,
                 )
             }
+            if (state.isActive) PalaceTextButton(text = "展开", onClick = onRetry)
             if (isError) PalaceTextButton(text = stringResource(R.string.chat_page_voice_retry), onClick = onRetry)
             PalaceTextButton(text = stringResource(R.string.chat_page_voice_end), onClick = onStop)
         }

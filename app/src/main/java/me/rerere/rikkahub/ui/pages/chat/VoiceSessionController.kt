@@ -26,6 +26,17 @@ import me.rerere.rikkahub.utils.stripMarkdown
 import me.rerere.tts.provider.TTSProviderSetting
 import me.rerere.rikkahub.service.MessageQueuePausedException
 
+internal data class CallControls(
+    val started: Long = 0L,
+    val muted: Boolean = false,
+    val speaker: Boolean = true,
+) {
+    fun duration(): String {
+        val secs = if (started == 0L) 0L else (android.os.SystemClock.elapsedRealtime() - started) / 1000L
+        return "%02d:%02d".format(java.util.Locale.ROOT, secs / 60, secs % 60)
+    }
+}
+
 enum class VoicePhase { Off, Connecting, Listening, Transcribing, Waiting, Speaking, Error }
 
 data class VoiceSessionState(
@@ -53,12 +64,36 @@ class VoiceSessionController(
         data class Failed(val error: Exception) : Event
     }
 
-    internal fun startLive(context: android.content.Context, voice: TTSProviderSetting.MiniMax) {
+    private var live: LocalCall? = null
+    private val controls = MutableStateFlow(CallControls())
+    internal val buttons = controls.asStateFlow()
+
+    internal fun mute() {
+        val call = live ?: return
+        call.muted = !call.muted
+        controls.update { it.copy(muted = call.muted) }
+        if (call.muted && state.value.phase == VoicePhase.Transcribing) {
+            mutableState.value = VoiceSessionState(VoicePhase.Listening)
+        }
+    }
+
+    internal fun toggleSpeaker() {
+        val next = !controls.value.speaker
+        if (live?.route(next) == true) controls.update { it.copy(speaker = next) }
+    }
+
+    internal fun startLive(
+        context: android.content.Context,
+        voice: TTSProviderSetting.MiniMax,
+        phone: me.rerere.rikkahub.service.ChatService.PhoneCall,
+    ) {
         if (job?.isCompleted == false) return
         mutableState.value = VoiceSessionState(VoicePhase.Connecting)
         job = scope.launch {
             val events = Channel<Pair<String, String>>(Channel.UNLIMITED)
             val call = LocalCall(context)
+            live = call
+            controls.value = CallControls()
             var pending: Job? = null
             val capture = launch {
                 try {
@@ -71,6 +106,8 @@ class VoiceSessionController(
             }
             try {
                 for ((type, text) in events) {
+                    if (type == "ready") controls.update { it.copy(started = android.os.SystemClock.elapsedRealtime()) }
+                    if (call.muted && (type == "partial" || type == "final")) continue
                     when (type) {
                         "error" -> {
                             mutableState.value = VoiceSessionState(VoicePhase.Error, error = text)
@@ -82,25 +119,21 @@ class VoiceSessionController(
                         }
                         "partial" -> {
                             pending?.cancel()
-                            mutableState.value = VoiceSessionState(VoicePhase.Transcribing, text)
+                            mutableState.value = VoiceSessionState(VoicePhase.Transcribing)
                         }
                         "final" -> {
                             pending?.cancel()
-                            mutableState.value = VoiceSessionState(VoicePhase.Waiting, text)
+                            mutableState.value = VoiceSessionState(VoicePhase.Waiting)
                             pending = launch response@{
                                 try {
-                                    val reply = enqueueMessage(text)
-                                    val answer = try {
-                                        reply.await()
-                                    } finally {
-                                        if (!reply.isCompleted) reply.cancel()
-                                    }
+                                    val answer = phone.answer(text)
                                     if (!isActive) return@response
-                                    val speech = answer.orEmpty().stripMarkdown().trim()
+                                    val speech = answer.stripMarkdown().trim()
                                     if (speech.isNotEmpty()) {
                                         call.speak(voice, speech) {
                                             if (isActive) mutableState.value = VoiceSessionState(VoicePhase.Speaking)
                                         }
+                                        if (isActive) phone.heard(speech)
                                     }
                                     if (isActive) mutableState.value = VoiceSessionState(VoicePhase.Listening)
                                 } catch (e: Exception) {
@@ -115,6 +148,8 @@ class VoiceSessionController(
                 capture.cancel()
                 pending?.cancel()
                 events.close()
+                live = null
+                phone.finish(controls.value.duration())
             }
         }
     }
