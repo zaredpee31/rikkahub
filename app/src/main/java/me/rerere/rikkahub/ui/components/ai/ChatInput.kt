@@ -17,7 +17,6 @@ import me.rerere.rikkahub.companion.BearPlusButton
 import me.rerere.rikkahub.companion.BearSendButton
 import me.rerere.rikkahub.companion.MusiPlusButton
 import androidx.compose.ui.text.style.TextAlign
-import android.util.Log
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -77,7 +76,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -110,20 +108,13 @@ import androidx.compose.ui.window.DialogProperties
 import me.rerere.ui.toast.ToastType
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.collectLatest
 import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ModelType
 import me.rerere.ai.ui.UIMessagePart
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import me.rerere.asr.ASRProviderSetting
 import me.rerere.asr.ASRStatus
 import me.rerere.rikkahub.ui.components.message.HoldToTalk
 import me.rerere.rikkahub.ui.components.message.RecordingCard
@@ -131,7 +122,6 @@ import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Cancel01
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.datastore.Settings
-import me.rerere.rikkahub.data.datastore.getSelectedASRProvider
 import me.rerere.rikkahub.data.files.FilesManager
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.service.MessageQueueState
@@ -153,16 +143,9 @@ import me.rerere.rikkahub.ui.theme.palaceColors
 import me.rerere.rikkahub.ui.context.LocalToaster
 import me.rerere.rikkahub.ui.hooks.ChatInputState
 import me.rerere.rikkahub.utils.SoundEffectPlayer
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.MultipartBody
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
-import org.json.JSONObject
 import org.koin.compose.koinInject
 import me.rerere.rikkahub.ui.pages.chat.VoicePhase
 import me.rerere.rikkahub.ui.pages.chat.VoiceSessionState
-import java.io.File
 import kotlin.uuid.Uuid
 import me.rerere.rikkahub.companion.LocalChatSkin
 import me.rerere.rikkahub.companion.MusiProgress
@@ -172,7 +155,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.alpha
 import me.rerere.rikkahub.companion.SkinIconImage
 
-private const val TAG = "ChatInput"
 
 @Composable
 fun ChatInput(
@@ -236,8 +218,6 @@ fun ChatInput(
     val asrState by asr.state.collectAsState()
     val hapticFeedback = LocalHapticFeedback.current
     val soundEffectPlayer: SoundEffectPlayer = koinInject()
-    // ears 情绪识别的 HTTP 请求也走项目里共用的 OkHttpClient
-    val httpClient: OkHttpClient = koinInject()
     LaunchedEffect(Unit) {
         soundEffectPlayer.preload(R.raw.asr_start, R.raw.asr_stop)
     }
@@ -264,15 +244,20 @@ fun ChatInput(
         }
     }
 
-    // 按住说话：录一段，松手后转成文字，以 [语音:秒]文字 发出去
-    val holdScope = rememberCoroutineScope()
+    // A partial is for display only. Commit once, after finishing the local stream.
     var holdMode by remember { mutableStateOf(false) }
-    var holding by remember { mutableStateOf(false) }
+    val holding = asrState.isRecording
     var holdCancelling by remember { mutableStateOf(false) }
-    var holdHeard by remember { mutableStateOf("") }
-    var holdStart by remember { mutableStateOf(0L) }
-    DisposableEffect(Unit) {
-        onDispose { if (asr.state.value.isRecording) asr.stop() }
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(asr, owner, state) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) asr.cancel()
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose {
+            owner.lifecycle.removeObserver(observer)
+            asr.cancel()
+        }
     }
 
     // 底部渐变遮罩：从输入区顶部一直过渡到屏幕底部（键盘弹出时到键盘上沿），避免消息透到系统导航栏
@@ -301,7 +286,7 @@ fun ChatInput(
         ) {
             if (holding) {
                 RecordingCard(
-                    heard = holdHeard,
+                    heard = asrState.transcript,
                     amplitudes = asrState.amplitudes,
                     cancelling = holdCancelling,
                     modifier = Modifier.padding(horizontal = 30.dp),
@@ -454,68 +439,20 @@ fun ChatInput(
                                         false
                                     }
 
-                                    !asr.state.value.isAvailable -> {
-                                        toaster.show("先在设置里配好语音识别", type = ToastType.Warning)
-                                        false
-                                    }
-
-                                    asr.state.value.isRecording -> false
                                     else -> {
-                                        holdHeard = ""
                                         holdCancelling = false
-                                        holding = true
-                                        holdStart = System.currentTimeMillis()
-                                        asr.start { holdHeard = it }
-                                        true
+                                        asr.begin()
                                     }
                                 }
                             },
                             onSlide = { holdCancelling = it },
                             onUp = { cancelled ->
-                                val secs = ((System.currentTimeMillis() - holdStart) / 1000).toInt().coerceIn(1, 60)
-                                asr.stop()
-                                holdScope.launch {
-                                    if (cancelled) {
-                                        holding = false
-                                        holdCancelling = false
-                                        holdHeard = ""
-                                        // 滑走取消：这段录音不要了，等它落盘后删掉，不调 ears
-                                        withTimeoutOrNull(20_000) {
-                                            asr.state.first { it.recordingPath != null || it.status == ASRStatus.Idle }
-                                        }?.recordingPath?.let { path ->
-                                            runCatching { File(path).delete() }
-                                                .onFailure { Log.w(TAG, "Delete cancelled recording failed", it) }
-                                        }
-                                        return@launch
-                                    }
-                                    // 等整段录音落盘：stop() 存好 WAV 后路径先于 Idle 出现；没写出来就以 Idle 为准
-                                    val recordingPath = withTimeoutOrNull(20_000) {
-                                        asr.state.first { it.recordingPath != null || it.status == ASRStatus.Idle }
-                                    }?.recordingPath
-                                    val voiceMetadata = recordingPath?.let { buildJsonObject { put("voice_file", it) } }
-                                    // 照 ears 原作：松手后把整段录音发给耳朵（/api/listen），只取转写文字，不再上传硅基
-                                    val earsSetting = (settings.getSelectedASRProvider() as? ASRProviderSetting.SiliconFlow)
-                                        ?.takeIf { it.earsUrl.isNotBlank() && it.earsKey.isNotBlank() }
-                                    withTimeoutOrNull(20_000) {
-                                        asr.state.first { it.status == ASRStatus.Idle }
-                                    }
-                                    val err = asr.state.value.errorMessage
-                                    val ears = when {
-                                        err != null -> null
-                                        recordingPath == null -> EarsResult.Failed("没录到声音，再说一次")
-                                        earsSetting == null -> EarsResult.Failed("没配耳朵地址或钥匙")
-                                        else -> listenEars(httpClient, earsSetting.earsUrl, earsSetting.earsKey, recordingPath)
-                                    }
-                                    holding = false
-                                    holdCancelling = false
-                                    holdHeard = ""
-                                    when {
-                                        err != null -> toaster.show(err, type = ToastType.Error)
-                                        ears is EarsResult.Heard -> onSendSpecial(
-                                            "[语音:$secs]${ears.text}",
-                                            voiceMetadata,
-                                        )
-                                        ears is EarsResult.Failed -> toaster.show(ears.message)
+                                holdCancelling = false
+                                if (cancelled) {
+                                    asr.cancel()
+                                } else {
+                                    asr.finish { text, path ->
+                                        onSendSpecial(text, buildJsonObject { put("voice_file", path) })
                                     }
                                 }
                             },
@@ -1134,63 +1071,6 @@ private fun FullScreenEditor(
                     )
                 }
             }
-        }
-    }
-}
-
-// ears /api/listen 的结果：Heard 有字；Failed 是要弹给她的话
-private sealed interface EarsResult {
-    data class Heard(val text: String) : EarsResult
-    data class Failed(val message: String) : EarsResult
-}
-
-/**
- * 照 ears 原作 static/index.html 的 send()：把整段录音发给耳朵（POST {earsUrl}/api/listen）。
- * 回的 JSON 带 error 就把 error 弹出来让她重说；网络出错（回的不是 JSON）；照原作不设超时，等耳朵回完弹「网络出错，再试一次」。
- * 日志里不出现钥匙。
- */
-private suspend fun listenEars(
-    httpClient: OkHttpClient,
-    earsUrl: String,
-    earsKey: String,
-    recordingPath: String,
-): EarsResult = run {
-    withContext(Dispatchers.IO) {
-        try {
-            val body = MultipartBody.Builder()
-                .setType(MultipartBody.FORM)
-                .addFormDataPart(
-                    "file",
-                    "a.wav",
-                    File(recordingPath).readBytes().toRequestBody("audio/wav".toMediaType()),
-                )
-                .build()
-            val request = Request.Builder()
-                .url("${earsUrl.trimEnd('/')}/api/listen")
-                .addHeader("Authorization", "Bearer $earsKey")
-                .post(body)
-                .build()
-            val result: EarsResult = httpClient.newCall(request).execute().use { resp ->
-                val respBody = resp.body?.string().orEmpty()
-                val json = runCatching { JSONObject(respBody) }.getOrNull()
-                val error = json?.optString("error", "")?.trim().orEmpty()
-                if (error.isNotEmpty()) return@use EarsResult.Failed(error)
-                if (json == null || !resp.isSuccessful) {
-                    Log.w(TAG, "ears listen HTTP ${resp.code}: ${respBody.take(200)}")
-                    return@use EarsResult.Failed("网络出错，再试一次")
-                }
-                val text = json.optString("text", "").trim()
-                val hint = json.optString("hint", "").trim()
-                // 不是她的声音时耳朵不转字，只回一句 hint
-                if (text.isEmpty()) return@use EarsResult.Failed(hint.ifEmpty { "没听清，再说一次" })
-                EarsResult.Heard(text = text)
-            }
-            result
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w(TAG, "ears listen failed", e)
-            EarsResult.Failed("网络出错，再试一次")
         }
     }
 }
