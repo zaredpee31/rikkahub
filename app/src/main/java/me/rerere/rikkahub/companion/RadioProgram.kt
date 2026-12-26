@@ -73,6 +73,8 @@ internal class RadioProgram(
     private var pickedFor: TrackNote? = null
     data class Line(val text: String, val anchor: String?, val index: Int, val last: Boolean)
     val label get() = desk.current?.label.orEmpty()
+    val showTitle get() = desk.current?.id?.title.orEmpty()
+    val showSubject get() = desk.current?.plan?.subject.orEmpty()
     val owesSong get() = boundary
     private var boundary = false
     private fun transcript() = "电台往期摘要（仅参考）：${memory.latest}\n" + history.joinToString("\n")

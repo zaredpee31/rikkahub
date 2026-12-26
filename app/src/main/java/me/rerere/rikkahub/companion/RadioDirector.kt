@@ -132,6 +132,11 @@ private class RadioBrain(val app: Context, val owner: String, val chat: String) 
 }
 
 internal class RadioMix(private val scope: CoroutineScope, private val bed: RadioBed, private val cache: RadioCache) {
+    val displayMusic get() = when {
+        live -> "♫  $track"
+        bed.audibleTitle.isNotBlank() -> "背景音乐 · ${bed.audibleTitle}"
+        else -> ""
+    }
     var switching = false
     fun remaining(): Int = runCatching {
         val p = player ?: return@runCatching Int.MAX_VALUE
@@ -267,11 +272,42 @@ internal object RadioDirector {
         private set
     var elapsed by mutableIntStateOf(0)
         private set
-    var talkingBack by mutableStateOf(false)
+    val captions = mutableStateListOf<RadioCaption>()
+    private var serial = 0L
+    var currentCaption by mutableLongStateOf(0L)
+        private set
+    var musicLabel by mutableStateOf("")
+        private set
+    var showName by mutableStateOf("")
+        private set
+    var subject by mutableStateOf("")
+        private set
+    var micHeld by mutableStateOf(false)
         private set
     fun matches(who: String, id: String) = chat == id && owner == who && id.isNotBlank()
-    fun arm() { if (running) { brain?.program?.present(); talkingBack = !talkingBack } }
-    fun disarm(id: String) { if (chat == id) talkingBack = false }
+    private fun caption(line: String, listener: Boolean) {
+        if (line.isBlank()) return
+        val item = RadioCaption(++serial, line, listener)
+        captions.add(item)
+        currentCaption = item.id
+    }
+    fun holdMic(who: String, id: String): Boolean {
+        if (!matches(who, id) || !running || micHeld) return false
+        micHeld = true
+        currentCaption = 0L
+        if (playingLine != null) replay = playingLine
+        playingLine = null
+        release(keepTrack = true)
+        title = "正在听你说…"
+        return true
+    }
+    fun releaseMic(who: String, id: String, line: String) {
+        if (!matches(who, id) || !micHeld) return
+        micHeld = false
+        if (!running) return
+        began = SystemClock.elapsedRealtime() - elapsed
+        if (line.isBlank()) direct() else send(who, id, line)
+    }
     fun start(context: Context, who: String, id: String) {
         if (matches(who, id)) { if (!running) resume(); return }
         stop()
@@ -300,14 +336,17 @@ internal object RadioDirector {
         val app = brain?.app ?: return
         if (reason == "已暂停" && playingLine != null) replay = playingLine
         playingLine = null
-        running = false; talkingBack = false; release(reason == "已暂停"); title = reason
+        currentCaption = 0L
+        running = false; micHeld = false; release(reason == "已暂停"); title = reason
         app.stopService(Intent(app, RadioService::class.java))
     }
     fun stop() {
         pause(); mix?.stopAll(); lastBeat = null; chat = ""; owner = ""; title = ""; brain = null; mix = null; replay = null
         elapsed = 0; progress = 0f; interrupted = ""; manager = null
+        captions.clear(); currentCaption = 0L; showName = ""; subject = ""; musicLabel = ""; micHeld = false
     }
     fun control(step: Int) {
+        if (micHeld) return
         brain?.program?.present()
         if (step > 0) mix?.current?.let { brain?.program?.memory?.feedback(it, -1) }
         when {
@@ -349,19 +388,20 @@ internal object RadioDirector {
         handover.start()
     }
     fun send(who: String, id: String, line: String): Boolean {
-        if (!running || !talkingBack || !matches(who, id) || line.isBlank()) return false
-        talkingBack = false
+        if (!running || micHeld || !matches(who, id) || line.isBlank()) return false
+        caption(line, true)
         interrupted = listOf(interrupted, line).filter { it.isNotBlank() }.joinToString("\n")
         replay = null; playingLine = null; brain?.stock?.ready(); brain?.program?.interrupt(); direct(); return true
     }
     fun finish() {
-        if (!running || brain?.stock?.bye == null) { stop(); return }
+        if (!running || micHeld || brain?.stock?.bye == null) { stop(); return }
         direct(closing = true)
     }
     private fun direct(closing: Boolean = false) {
         val b = brain ?: return
         val audio = mix ?: return
         version++
+        if (interrupted.isBlank()) currentCaption = 0L
         val token = version
         audio.switching = false
         switch?.cancel(); switch = null; run?.cancel(); voice?.dispose(); voice = null; progress = 0f
@@ -373,7 +413,7 @@ internal object RadioDirector {
                 if (focus == null) {
                     val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
                         .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
-                        .setOnAudioFocusChangeListener({ value -> if (value != AudioManager.AUDIOFOCUS_GAIN && brain === b && running) pause() }, Handler(Looper.getMainLooper())).build()
+                        .setOnAudioFocusChangeListener({ value -> if (value != AudioManager.AUDIOFOCUS_GAIN && brain === b && running && !micHeld && focus != null) pause() }, Handler(Looper.getMainLooper())).build()
                     check(manager?.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
                     focus = request
                 }
@@ -386,6 +426,11 @@ internal object RadioDirector {
                 val host = this
                 val output = RadioVoice(b.app, host, koin.get<TTSManager>(), provider, settings.defaultTTSPlaybackSpeed)
                 voice = output
+                output.onSentence = { sentence ->
+                    if (version == token && running && !micHeld) {
+                        if (sentence.isEmpty()) currentCaption = 0L else caption(sentence, false)
+                    }
+                }
                 val program = b.program
                 val persona = settings.getAssistantById(Uuid.parse(b.owner))?.systemPrompt.orEmpty()
                 val model = if (provider is TTSProviderSetting.MiniMax) "${provider.model}|${provider.voiceId}|${provider.speed}" else provider.id.toString()
@@ -393,12 +438,20 @@ internal object RadioDirector {
                 ensureActive()
                 if (!closing) program.bind(output::warm, output::drop) { b.cache.prefetch(host, it) }
                 val air = RadioAir(host, program, b.stock, output, audio,
-                    { task -> b.generate(task, false) }, { if (version == token) title = it },
+                    { task -> b.generate(task, false) }, { status ->
+                        if (version == token) {
+                            title = status
+                            if (program.showTitle.isNotEmpty() && status == program.label) {
+                                showName = program.showTitle; subject = program.showSubject
+                            }
+                        }
+                    },
                     { value -> if (version == token) { playingLine = value; if (value != null) lastBeat = value } },
                     { if (version == token) stop() })
                 launch {
                     while (isActive) {
                         elapsed = (SystemClock.elapsedRealtime() - began).toInt()
+                        musicLabel = audio.displayMusic
                         progress = if (audio.live) audio.fraction() else output.progress
                         delay(500)
                     }

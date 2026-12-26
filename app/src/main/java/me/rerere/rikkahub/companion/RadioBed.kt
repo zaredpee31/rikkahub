@@ -136,6 +136,8 @@ internal class RadioBed(
         a.applyGain(master)
     }
 
+    val audibleTitle: String get() = if (running && master > 0f)
+        current?.takeIf { it.started && !it.done }?.tune?.label.orEmpty() else ""
     fun featured(playing: Boolean) { covered = playing }
     fun resume(playing: Boolean) {
         covered = playing

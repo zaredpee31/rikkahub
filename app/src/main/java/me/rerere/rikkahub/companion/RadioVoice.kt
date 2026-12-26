@@ -2,6 +2,8 @@ package me.rerere.rikkahub.companion
 
 import android.content.Context
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.collect
+import me.rerere.tts.model.PlaybackStatus
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.Serializable
@@ -108,6 +110,7 @@ internal class RadioVoice(
     private val slots = Semaphore(if (provider is TTSProviderSetting.SystemTTS) 1 else 2)
     private val pending = linkedMapOf<String, Deferred<AirClip?>>()
     private var disposed = false
+    var onSentence: (String) -> Unit = {}
     var progress = 0f
         private set
     suspend fun render(text: String): AirClip? = radioAttempt {
@@ -139,14 +142,34 @@ internal class RadioVoice(
         if (disposed || !guard()) return false
         before()
         return try {
+            val units = TextChunker(160).split(text.stripMarkdown().trim())
             clip.forEachIndexed { i, item ->
                 progress = i.toFloat() / clip.size
-                player.play(item)
+                val cues = RadioSentences.split(units.getOrNull(i)?.text.orEmpty())
+                // Reuse the player's media clock. Never publish a pre-rendered or buffering clip.
+                coroutineScope {
+                    var emitted = 0
+                    val observer = launch(start = CoroutineStart.UNDISPATCHED) {
+                        player.playbackState.collect { frame ->
+                            if (!disposed && frame.status == PlaybackStatus.Playing && frame.positionMs > 0L) {
+                                val portion = if (frame.durationMs > 0L) (frame.positionMs.toDouble() / frame.durationMs).coerceIn(0.0, 1.0) else 0.0
+                                progress = (i + portion.toFloat()) / clip.size
+                                val count = RadioSentences.visible(cues, portion)
+                                while (emitted < count) onSentence(cues[emitted++])
+                            }
+                        }
+                    }
+                    try {
+                        player.play(item)
+                        ensureActive()
+                        while (emitted < cues.size) onSentence(cues[emitted++])
+                    } finally { observer.cancel() }
+                }
             }
             true
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { false }
-        finally { progress = 0f }
+        finally { progress = 0f; onSentence("") }
     }
     fun dispose() {
         if (disposed) return

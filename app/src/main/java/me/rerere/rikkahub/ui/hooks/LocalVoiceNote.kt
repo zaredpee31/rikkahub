@@ -36,7 +36,9 @@ import java.util.UUID
 import kotlin.math.sqrt
 
 /** One press = one PCM buffer and one stream. Only release commits a message. */
-internal class LocalVoiceNote(private val context: Context, private val scope: CoroutineScope) : CustomAsrState {
+internal class LocalVoiceNote(
+    private val context: Context, private val scope: CoroutineScope, private val textOnly: Boolean = false
+) : CustomAsrState {
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val audioFocusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
         .setAudioAttributes(
@@ -69,6 +71,10 @@ internal class LocalVoiceNote(private val context: Context, private val scope: C
                 val (audio, text) = record()
                 if (audio.isEmpty() || text.isBlank()) {
                     error = "没听清，再说一次"
+                    return@launch
+                }
+                if (textOnly) {
+                    send?.invoke(text, "")
                     return@launch
                 }
                 val file = File(context.filesDir, "voice/${UUID.randomUUID()}.wav")

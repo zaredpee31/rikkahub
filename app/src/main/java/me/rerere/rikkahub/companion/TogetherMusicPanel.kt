@@ -135,9 +135,9 @@ private fun MusicCard(s: TogetherState, busy: Boolean, share: ((Boolean) -> Unit
                 Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(Modifier.padding(top = 9.dp).size(32.dp, 4.dp).background(Color(0xFFD4D4D9), CircleShape))
                     Box(Modifier.fillMaxWidth().height(43.dp), contentAlignment = Alignment.Center) {
-                        if (library) Box(Modifier.align(Alignment.CenterStart)) { Glyph("返回") { library = false } }
+                        if (library) Box(Modifier.align(Alignment.CenterStart)) { MusiPlayerGlyph("返回") { library = false } }
                         Text(if (library) "PLAYLIST" else "PLAYER", fontSize = 12.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
-                        Box(Modifier.align(Alignment.CenterEnd)) { Glyph("收起", dismiss) }
+                        Box(Modifier.align(Alignment.CenterEnd)) { MusiPlayerGlyph("收起", dismiss) }
                     }
                     if (library) MusicLibrary(s) { library = false } else {
                         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Record(s) { library = true } }
@@ -156,11 +156,11 @@ private fun MusicCard(s: TogetherState, busy: Boolean, share: ((Boolean) -> Unit
                             Text(stamp(s.duration), fontSize = 10.sp, color = muted)
                         }
                         Row(Modifier.fillMaxWidth().height(59.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Glyph(listOf("列表循环", "单曲循环", "随机")[s.mode]) { TogetherMusic.cycleMode() }
-                            Glyph("上一首") { TogetherMusic.next(-1) }
-                            Glyph(if (s.playing || s.loading) "暂停" else "播放") { if (s.songs.isEmpty()) library = true else TogetherMusic.toggle() }
-                            Glyph("下一首") { TogetherMusic.next(1) }
-                            Glyph("歌单") { library = true }
+                            MusiPlayerGlyph(listOf("列表循环", "单曲循环", "随机")[s.mode]) { TogetherMusic.cycleMode() }
+                            MusiPlayerGlyph("上一首") { TogetherMusic.next(-1) }
+                            MusiPlayerGlyph(if (s.playing || s.loading) "暂停" else "播放") { if (s.songs.isEmpty()) library = true else TogetherMusic.toggle() }
+                            MusiPlayerGlyph("下一首") { TogetherMusic.next(1) }
+                            MusiPlayerGlyph("歌单") { library = true }
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                             val ready = share != null && !busy && !s.loading && s.song != null && s.duration > 0
@@ -209,7 +209,7 @@ private fun Record(s: TogetherState, open: () -> Unit) {
 }
 
 @Composable
-private fun Glyph(label: String, click: () -> Unit) {
+internal fun MusiPlayerGlyph(label: String, click: () -> Unit) {
     val big = label == "播放" || label == "暂停"
     val c = if (big) Color.White else coal
     Box(Modifier.size(if (big) 46.dp else 38.dp).clip(CircleShape).background(if (big) coal else Color.Transparent).clickable(onClick = click).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
@@ -354,7 +354,7 @@ private fun MusicLibrary(s: TogetherState, player: () -> Unit) {
                     }.padding(start = 11.dp).heightIn(min = 42.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text((n+1).toString().padStart(2,'0'), Modifier.width(30.dp), color = muted, fontSize = 11.sp)
                         Text(song.name + " · " + song.artist, Modifier.weight(1f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (!multi && tab == 0) Glyph("移除歌曲") { TogetherMusic.removeTracks(setOf(n)) }
+                        if (!multi && tab == 0) MusiPlayerGlyph("移除歌曲") { TogetherMusic.removeTracks(setOf(n)) }
                         if (tab == 1) TextButton(onClick = { TogetherMusic.appendTracks(listOf(song)); message = "已加入 ${s.shelf}" }) { Text("＋", color = coal) }
                     }
                 }
