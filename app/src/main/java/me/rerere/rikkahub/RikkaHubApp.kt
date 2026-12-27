@@ -82,6 +82,11 @@ class RikkaHubApp : Application() {
         // install crash handler
         CrashHandler.install(this)
 
+        get<AppScope>().launch(Dispatchers.IO) {
+            runCatching { purgeLegacyVoiceNotes(filesDir, noBackupFilesDir) }
+                .onFailure { Log.w(TAG, "Legacy voice cleanup will retry on next launch") }
+        }
+
         // delete temp files
         deleteTempFiles()
 

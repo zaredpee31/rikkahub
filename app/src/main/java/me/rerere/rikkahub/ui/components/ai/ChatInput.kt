@@ -113,8 +113,6 @@ import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ModelType
 import me.rerere.ai.ui.UIMessagePart
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import kotlinx.coroutines.launch
 import me.rerere.asr.ASRStatus
 import me.rerere.rikkahub.ui.components.message.HoldToTalk
@@ -186,7 +184,6 @@ fun ChatInput(
     voiceState: VoiceSessionState = VoiceSessionState(),
     onStopVoiceMode: () -> Unit = {},
     // 直接发出一条文字消息（骰子 [骰子:n]、语音 [语音:秒]文字），不经过输入框里正在写的内容；
-    // metadata 会原样挂到 Text part 上（按住说话带 {"voice_file": 录音路径}），不传就没有
     musicChatId: String = "",
     onSendSpecial: ((String, JsonObject?) -> Unit)? = null,
 ) {
@@ -452,8 +449,8 @@ fun ChatInput(
                                 if (cancelled) {
                                     asr.cancel()
                                 } else {
-                                    asr.finish { text, path ->
-                                        onSendSpecial(text, buildJsonObject { put("voice_file", path) })
+                                    asr.finish { text, seconds ->
+                                        onSendSpecial("[语音:$seconds]$text", null)
                                     }
                                 }
                             },

@@ -24,15 +24,13 @@ import kotlinx.coroutines.withContext
 import me.rerere.asr.ASRState
 import me.rerere.asr.ASRStatus
 import java.io.ByteArrayOutputStream
-import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.util.UUID
 import kotlin.math.sqrt
 
-/** Capture first, transcribe on release. Only chat notes retain the original WAV. */
+/** Capture first, transcribe on release. Audio stays in memory; only duration and text leave the recorder. */
 internal class LocalVoiceNote(
-    private val context: Context, private val scope: CoroutineScope, private val textOnly: Boolean = false
+    private val context: Context, private val scope: CoroutineScope
 ) : CustomAsrState {
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val audioFocusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
@@ -48,7 +46,7 @@ internal class LocalVoiceNote(
     private val status = MutableStateFlow(ASRState(isAvailable = true))
     override val state = status.asStateFlow()
     private var session: Job? = null
-    private var send: ((String, String) -> Unit)? = null
+    private var send: ((String, Int) -> Unit)? = null
 
     // Main thread owns the session; native calls run in a single sequential decoder.
     override fun begin(onError: ((String) -> Unit)?): Boolean {
@@ -60,30 +58,16 @@ internal class LocalVoiceNote(
         }
         status.value = ASRState(status = ASRStatus.Listening, isAvailable = true)
         session = scope.launch {
-            var pending: File? = null
             var error: String? = null
             try {
-                val (audio, text) = record()
+                val (seconds, text) = record()
                 ensureActive()
                 if (send == null) return@launch
-                if (audio.isEmpty() || text.isBlank()) {
+                if (text.isBlank()) {
                     error = "没听清，再说一次"
                     return@launch
                 }
-                if (textOnly) {
-                    send?.invoke(text, "")
-                    return@launch
-                }
-                val file = File(context.filesDir, "voice/${UUID.randomUUID()}.wav")
-                pending = file
-                withContext(Dispatchers.IO) {
-                    file.parentFile?.mkdirs()
-                    file.writeBytes(wav(audio))
-                }
-                val deliver = send ?: return@launch
-                val secs = (audio.size / (RATE * 2)).coerceIn(1, 60)
-                deliver("[语音:$secs]$text", file.absolutePath)
-                pending = null
+                send?.invoke(text, seconds)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: LinkageError) {
@@ -92,7 +76,6 @@ internal class LocalVoiceNote(
                 error = "录音或本地识别失败，请重试"
             } finally {
                 runCatching { audioManager.abandonAudioFocusRequest(audioFocusRequest) }
-                runCatching { pending?.delete() }
                 send = null
                 val failure = error?.takeIf { isActive }
                 // Radio uses its own state to show inline errors; never replay a chat toast.
@@ -103,7 +86,7 @@ internal class LocalVoiceNote(
         return true
     }
 
-    override fun finish(deliver: (String, String) -> Unit) {
+    override fun finish(deliver: (String, Int) -> Unit) {
         if (status.value.status != ASRStatus.Listening) return
         send = deliver
         status.update { it.copy(status = ASRStatus.Stopping) }
@@ -119,7 +102,7 @@ internal class LocalVoiceNote(
     }
 
     @SuppressLint("MissingPermission")
-    private suspend fun record(): Pair<ByteArray, String> = coroutineScope {
+    private suspend fun record(): Pair<Int, String> = coroutineScope {
         val pcm = ByteArrayOutputStream()
         val preload = async { LocalSenseVoice.warm(context) }
         withContext(Dispatchers.IO) {
@@ -164,22 +147,15 @@ internal class LocalVoiceNote(
         }
         ensureActive()
         val audio = pcm.toByteArray()
-        if (audio.isEmpty()) return@coroutineScope audio to ""
+        if (audio.isEmpty()) return@coroutineScope 0 to ""
         status.update { it.copy(transcript = "正在识别…") }
         preload.await()
         val samples = withContext(Dispatchers.Default) {
             val words = ByteBuffer.wrap(audio).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
             FloatArray(words.remaining()) { words.get().toFloat() / 32768f }
         }
-        audio to LocalSenseVoice.recognize(context, samples)
+        (samples.size / RATE).coerceIn(1, 60) to LocalSenseVoice.recognize(context, samples)
     }
-
-    private fun wav(pcm: ByteArray): ByteArray = ByteBuffer.allocate(44 + pcm.size)
-        .order(ByteOrder.LITTLE_ENDIAN).apply {
-            put("RIFF".toByteArray()); putInt(36 + pcm.size); put("WAVEfmt ".toByteArray())
-            putInt(16); putShort(1); putShort(1); putInt(RATE); putInt(RATE * 2)
-            putShort(2); putShort(16); put("data".toByteArray()); putInt(pcm.size); put(pcm)
-        }.array()
 
     private companion object { const val RATE = 16000 }
 }

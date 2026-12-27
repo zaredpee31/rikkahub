@@ -13,7 +13,6 @@ import me.rerere.rikkahub.companion.MusiVoiceBar
 import me.rerere.rikkahub.companion.MusiVoiceNote
 import me.rerere.rikkahub.companion.MusiQuoted
 import androidx.compose.ui.graphics.Brush
-import android.media.MediaPlayer
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
@@ -77,8 +76,6 @@ import androidx.compose.ui.util.fastForEach
 import androidx.compose.ui.util.fastForEachIndexed
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -575,7 +572,6 @@ private fun MessagePartsBlock(
                                 seed = part.text,
                                 mine = role == MessageRole.USER,
                                 renderText = renderText,
-                                voiceFile = (part.metadata?.get("voice_file") as? JsonPrimitive)?.contentOrNull,
                             )
                         } else {
                             renderText(visibleText)
@@ -686,7 +682,7 @@ private fun MessagePartsBlock(
 }
 
 /**
- * 含骰子或语音的一段文字：按顺序画。骰子直接显示成图，语音显示成语音条（点一下朗读转写），
+ * 含骰子或语音的一段文字：按顺序画。骰子直接显示成图，语音显示成语音条（自己的点开看转写，助手的点一下朗读），
  * 其余文字交给 [renderText]，走跟普通消息一样的气泡。
  */
 @Composable
@@ -695,7 +691,6 @@ private fun SpecialContent(
     seed: String,
     mine: Boolean,
     renderText: @Composable (String) -> Unit,
-    voiceFile: String? = null,
 ) {
     val segments = remember(text, seed) { splitSpecialText(text, seed) }
     val tts = LocalTTSState.current
@@ -703,23 +698,14 @@ private fun SpecialContent(
     var playingIndex by remember { mutableIntStateOf(-1) }
     // 长按语音条后展开转写文字的那几条
     var shownText by remember(text) { mutableStateOf(setOf<Int>()) }
-    // 她自己录的原声（ears3 挂在 metadata.voice_file 上）；文件没了就退回 TTS
-    val voicePath = remember(voiceFile) { voiceFile?.takeIf { java.io.File(it).exists() } }
-    var player by remember { mutableStateOf<MediaPlayer?>(null) }
-    var playerIndex by remember { mutableIntStateOf(-1) }
-    fun stopPlayer() {
-        me.rerere.rikkahub.companion.TogetherMusic.duck(false)
-        player?.release()
-        player = null
-        playerIndex = -1
-    }
     DisposableEffect(Unit) {
-        onDispose { player?.release(); me.rerere.rikkahub.companion.TogetherMusic.duck(false) }
+        onDispose { if (playingIndex >= 0) me.rerere.rikkahub.companion.TogetherMusic.duck(false) }
     }
-    // 朗读结束后，语音条的波纹停下来
-    LaunchedEffect(speaking, playerIndex) {
-        if (playingIndex >= 0 || playerIndex >= 0) me.rerere.rikkahub.companion.TogetherMusic.duck(speaking || playerIndex >= 0)
-        if (!speaking) playingIndex = -1
+    LaunchedEffect(speaking) {
+        if (playingIndex >= 0) {
+            me.rerere.rikkahub.companion.TogetherMusic.duck(speaking)
+            if (!speaking) playingIndex = -1
+        }
     }
     val display = LocalSettings.current.displaySetting
     val bearVoice = LocalChatSkin.current?.topBar?.layout == "bear"
@@ -739,38 +725,22 @@ private fun SpecialContent(
                     )
 
                     is SpecialSegment.Voice -> {
-                        val playing = (playingIndex == index && speaking) || playerIndex == index
-                        val onVoiceClick: () -> Unit = {
+                        val playing = !mine && playingIndex == index && speaking
+                        val onVoiceLong: () -> Unit = {
+                            shownText = if (index in shownText) shownText - index else shownText + index
+                        }
+                        val onVoiceClick: () -> Unit = if (mine) onVoiceLong else {
+                            {
                                 if (playing) {
                                     tts.stop()
-                                    stopPlayer()
+                                    me.rerere.rikkahub.companion.TogetherMusic.duck(false)
                                     playingIndex = -1
                                 } else {
-                                    stopPlayer()
-                                    val mp = voicePath?.let { path ->
-                                        runCatching {
-                                            MediaPlayer().apply {
-                                                setDataSource(path)
-                                                prepare()
-                                            }
-                                        }.getOrNull()
-                                    }
-                                    if (mp != null) {
-                                        tts.stop()
-                                        playingIndex = -1
-                                        mp.setOnCompletionListener { stopPlayer() }
-                                        player = mp
-                                        playerIndex = index
-                                        mp.start()
-                                    } else {
-                                        playingIndex = index
-                                        tts.speak(segment.text.replace(VoiceToneTail, "").trim())
-                                    }
+                                    playingIndex = index
+                                    tts.speak(segment.text.replace(VoiceToneTail, "").trim())
                                 }
                             }
-                        val onVoiceLong: () -> Unit = {
-                                shownText = if (index in shownText) shownText - index else shownText + index
-                            }
+                        }
                         if (bearVoice || musiVoice) {
                             val tap = Modifier.combinedClickable(
                                 interactionSource = remember { MutableInteractionSource() },

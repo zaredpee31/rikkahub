@@ -114,7 +114,7 @@ private fun RadioInput(who: String, chat: String, permission: PermissionState) {
     val context = LocalContext.current.applicationContext
     val life = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
-    val asr = remember(who, chat) { LocalVoiceNote(context, scope, textOnly = true) }
+    val asr = remember(who, chat) { LocalVoiceNote(context, scope) }
     val audio by asr.state.collectAsState()
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
