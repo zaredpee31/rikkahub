@@ -8,6 +8,9 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -57,10 +60,23 @@ object TogetherMusic {
             change { it.copy(songs = library.getValue(name), shelf = name, shelves = library.keys.toList()) }
         }
         scope.launch {
-            while (isActive) {
-                delay(if (state.value.enabled) 400 else 4000)
-                if (state.value.enabled && !state.value.loading) player?.let { p -> runCatching { change { it.copy(position = p.currentPosition, duration = p.duration.coerceAtLeast(0)) } } }
-            }
+            state.map { it.enabled && it.playing && !it.loading }
+                .distinctUntilChanged()
+                .collectLatest { playing ->
+                    if (!playing) return@collectLatest
+                    while (isActive) {
+                        delay(400)
+                        player?.let { syncPosition(it) }
+                    }
+                }
+        }
+    }
+    private fun syncPosition(p: MediaPlayer) {
+        if (player !== p || state.value.loading) return
+        runCatching {
+            val position = p.currentPosition
+            val duration = p.duration.coerceAtLeast(0)
+            change { it.copy(position = position, duration = duration) }
         }
     }
     private fun save() {
@@ -112,7 +128,11 @@ object TogetherMusic {
     fun close() { generation++; pause(); player?.release(); player = null; change { it.copy(enabled = false, loading = false) } }
     fun pause() {
         generation++
-        runCatching { player?.pause() }
+        player?.let { p ->
+            runCatching { p.pause() }.onSuccess {
+                if (state.value.playing) syncPosition(p)
+            }
+        }
         change { it.copy(playing = false, loading = false) }
         abandonFocus()
         app?.stopService(Intent(app, TogetherMusicService::class.java))
@@ -152,9 +172,10 @@ object TogetherMusic {
             player = p
             p.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
             p.setVolume(if (ducked) .15f else 1f, if (ducked) .15f else 1f)
+            p.setOnSeekCompleteListener { syncPosition(it) }
             p.setOnPreparedListener {
                 if (token == generation && player === p && state.value.enabled) {
-                    p.start(); change { it.copy(loading = false, playing = true, duration = p.duration) }
+                    p.start(); change { it.copy(loading = false, playing = true, duration = p.duration.coerceAtLeast(0)) }
                 }
             }
             p.setOnCompletionListener { if (player === p && state.value.playing) { if (state.value.mode == 1) play() else next(1) } }
@@ -193,7 +214,13 @@ object TogetherMusic {
         val i = if (s.mode == 2) s.songs.indices.random() else if (s.index < 0) 0 else Math.floorMod(s.index + delta, s.songs.size)
         play(i)
     }
-    fun seek(ms: Int) { runCatching { player?.seekTo(ms.coerceIn(0, state.value.duration)) } }
+    fun seek(ms: Int) {
+        val p = player ?: return
+        val target = ms.coerceIn(0, state.value.duration)
+        runCatching { p.seekTo(target) }.onSuccess {
+            if (player === p) change { it.copy(position = target) }
+        }
+    }
     fun cycleMode() = change { it.copy(mode = (it.mode + 1) % 3) }
     fun duck(value: Boolean) { ducked = value; runCatching { player?.setVolume(if (value) .15f else 1f, if (value) .15f else 1f) } }
     private fun get(url: String): String = http.newCall(Request.Builder().url(url).build()).execute().use {

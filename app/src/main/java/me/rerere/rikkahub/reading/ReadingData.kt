@@ -32,6 +32,9 @@ import me.rerere.rikkahub.data.repository.MemoryWriteResult
 import me.rerere.rikkahub.data.repository.memoryId
 import org.json.JSONObject
 import org.koin.core.context.GlobalContext
+import okio.Buffer
+import okio.source
+import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.Charset
@@ -559,10 +562,21 @@ object BookImporter {
     private fun isTitle(line: String): Boolean =
         line.length <= 40 && (strongTitle.matches(line) || englishTitle.matches(line) || weakTitle.matches(line))
 
+    // Content providers may not report a size. Read at most one byte past the limit.
+    internal fun readLimited(input: InputStream, limit: Int = MAX_BYTES): ByteArray {
+        val source = input.source()
+        val data = Buffer()
+        while (true) {
+            val remaining = limit.toLong() - data.size
+            val count = source.read(data, minOf(8192L, remaining + 1))
+            if (count == -1L) return data.readByteArray()
+            if (count > remaining) error("文件太大了")
+        }
+    }
+
     suspend fun import(context: Context, uri: Uri): Long = withContext(Dispatchers.IO) {
-        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+        val bytes = context.contentResolver.openInputStream(uri)?.use { readLimited(it) }
             ?: error("打不开这个文件")
-        if (bytes.size > MAX_BYTES) error("文件太大了")
         val chapters = split(decode(bytes))
         if (chapters.isEmpty()) error("这个文件里没有文字")
         ReadingDb.get(context).insertBook(titleOf(context, uri), chapters)
@@ -602,20 +616,25 @@ object BookImporter {
     }
 
     fun split(text: String): List<Pair<String, String>> {
-        val lines = text.replace("\r\n", "\n").replace('\r', '\n')
-            .split('\n')
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-            .flatMap { if (it.length > MAX_LINE) it.chunked(MAX_LINE) else listOf(it) }
-        if (lines.isEmpty()) return emptyList()
+        // Re-iterable: a title-free book can go straight to chunking without a full body copy.
+        val lines = sequence {
+            for (raw in text.lineSequence()) {
+                val line = raw.trim()
+                var start = 0
+                while (start < line.length) {
+                    val end = minOf(start + MAX_LINE, line.length)
+                    yield(line.substring(start, end))
+                    start = end
+                }
+            }
+        }
+        if (lines.none(::isTitle)) return chunk(lines)
 
         val result = mutableListOf<Pair<String, String>>()
         var title: String? = null
         val body = StringBuilder()
-        var found = false
         for (line in lines) {
             if (isTitle(line)) {
-                found = true
                 val current = title
                 if (current != null && body.isEmpty()) {
                     // 卷名后面紧跟章名，合成一个标题
@@ -630,15 +649,12 @@ object BookImporter {
                 body.append(line)
             }
         }
-        if (found) {
-            if (body.isNotEmpty()) result.add((title ?: "开篇") to body.toString())
-            if (result.isNotEmpty()) return result
-        }
-        return chunk(lines)
+        if (body.isNotEmpty()) result.add((title ?: "开篇") to body.toString())
+        return result.ifEmpty { chunk(lines) }
     }
 
     // 一个章节标题都没有时，按 5000 字左右切
-    private fun chunk(lines: List<String>): List<Pair<String, String>> {
+    private fun chunk(lines: Sequence<String>): List<Pair<String, String>> {
         val out = mutableListOf<Pair<String, String>>()
         val sb = StringBuilder()
         for (line in lines) {
