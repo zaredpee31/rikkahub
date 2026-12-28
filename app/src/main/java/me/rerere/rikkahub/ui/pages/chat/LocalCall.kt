@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0
-// Audio settings and two-frame barge-in adapted 2026-12-25 from FuyueVoicePlugin.java:
+// Audio settings adapted 2026-12-25 from FuyueVoicePlugin.java:
 // https://github.com/TangfanOVO/fuyue/tree/1ceafdb0fea21b927a37127eaf4b6cd04eb0eb06
 // Local sherpa-onnx input and the selected MiniMax voice.
 package me.rerere.rikkahub.ui.pages.chat
@@ -35,7 +35,6 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
-import kotlin.math.abs
 import kotlin.math.max
 
 internal class LocalCall(private val context: Context) {
@@ -53,25 +52,17 @@ internal class LocalCall(private val context: Context) {
     }
 
     private var track: AudioTrack? = null
-    private var speechFrames = 0
-
-    // Stop immediately on the capture thread, before ASR or network round trips.
+    // A tentative interjection can duck playback, never flush it or cancel a reply.
     @Synchronized
-    private fun interrupt(samples: ShortArray, count: Int): Boolean {
-        val out = track ?: return false
-        var energy = 0L
-        var peak = 0
-        for (i in 0 until count) {
-            val v = samples[i].toInt()
-            peak = max(peak, abs(v))
-            energy += v.toLong() * v
-        }
-        speechFrames = if (peak >= 2500 && energy >= count * 700L * 700L) speechFrames + 1 else 0
-        if (speechFrames < 2) return false
+    private fun duck(value: Boolean) {
+        track?.setVolume(if (value) .32f else 1f)
+    }
+
+    @Synchronized
+    fun stopReply() {
+        val out = track ?: return
         track = null
-        out.pause()
-        out.flush()
-        return true
+        runCatching { out.pause(); out.flush() }
     }
 
     @SuppressLint("MissingPermission")
@@ -116,10 +107,12 @@ internal class LocalCall(private val context: Context) {
                     val decoder = launch(Dispatchers.Default) {
                         for ((epoch, samples) in turns) {
                             if (muted || epoch != muteEpoch) continue
-                            val text = LocalSenseVoice.recognize(context, samples)
+                            val text = if (CallSpeech.hasVoice(samples)) {
+                                LocalSenseVoice.recognize(context, samples)
+                            } else ""
                             ensureActive()
                             if (!muted && epoch == muteEpoch) {
-                                if (text.isNotBlank()) event("final", text) else event("silence", "")
+                                if (CallSpeech.hasWords(text)) event("final", text) else event("silence", "")
                             }
                         }
                     }
@@ -127,6 +120,8 @@ internal class LocalCall(private val context: Context) {
                     var used = 0
                     var epoch = muteEpoch
                     var detected = false
+                    var ducked = false
+                    val activity = CallSpeech.Activity()
                     try {
                         while (isActive) {
                             val count = recorder.read(pcm, 0, pcm.size, AudioRecord.READ_BLOCKING)
@@ -134,19 +129,28 @@ internal class LocalCall(private val context: Context) {
                             check(count > 0)
                             if (epoch != muteEpoch) {
                                 epoch = muteEpoch
-                                vad.reset(); used = 0; speechFrames = 0; detected = false
+                                vad.reset(); used = 0; detected = false
+                                duck(false); ducked = false; activity.clear()
                                 continue
                             }
                             if (muted) continue
-                            if (interrupt(pcm, count)) event("interrupt", "")
                             for (i in 0 until count) {
                                 window[used++] = pcm[i] / 32768f
                                 if (used < window.size) continue
                                 used = 0
                                 vad.acceptWaveform(window)
                                 val speaking = vad.isSpeechDetected()
-                                if (speaking && !detected) event("speech", "")
-                                detected = speaking
+                                val activeVoice = activity.push(CallSpeech.active(window, 0, window.size))
+                                val reduce = speaking && activeVoice
+                                if (reduce && !detected) {
+                                    detected = true
+                                    event("speech", "")
+                                }
+                                if (!speaking && detected) {
+                                    detected = false
+                                    event("silence", "")
+                                }
+                                if (reduce != ducked) { duck(reduce); ducked = reduce }
                                 while (!vad.empty()) {
                                     val audio = vad.front().samples
                                     vad.pop()
@@ -208,7 +212,6 @@ internal class LocalCall(private val context: Context) {
                             synchronized(this@LocalCall) {
                                 check(track == null)
                                 out.play()
-                                speechFrames = 0
                                 track = out
                             }
                             onPlaying()

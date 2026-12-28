@@ -175,7 +175,7 @@ internal class RadioBed(
         const val FADE_MS = 1500
         private const val TICK_MS = 30L
         private const val STEPS = 50
-        private const val GAIN = 0.5f
+        private const val GAIN = 0.14f
         fun bedTrack(name: String) = name.startsWith("Chill ") || name.startsWith("Ambient ") ||
             name in listOf("Infinite Peace", "Kalimba Relaxation Music", "Study and Relax", "Calm Sketch for Piano")
         private fun step(value: Float, target: Float, by: Float) = if (value < target)

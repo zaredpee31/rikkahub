@@ -3,6 +3,20 @@ package me.rerere.rikkahub.companion
 import kotlinx.coroutines.*
 import kotlin.random.Random
 
+internal class RadioProblem(reason: String) : Exception(reason)
+
+// Only actual host playback counts, never time spent waiting, paused or on music.
+internal class HostClock {
+    private var played = 0L
+    fun add(ms: Long) { played += ms.coerceAtLeast(0L) }
+    fun reset() { played = 0L }
+    fun due(blend: String) = played >= when (blend) {
+        "more_music" -> 180_000L
+        "more_talk" -> 300_000L
+        else -> 240_000L
+    }
+}
+
 // Murmur Director: the voice queue, music preparation and planner run independently.
 // Only this loop owns speech. A new interjection cancels its scope including pending synthesis.
 internal class RadioAir(
@@ -12,21 +26,25 @@ internal class RadioAir(
     private val spoken: (String?) -> Unit, private val finish: () -> Unit
 ) {
     private val memory get() = program.memory
-    private var failures = 0
+    private val clock = HostClock()
     private var lastSong: Tune? = null
     private var ride = 0
-    private var talkPoints = 0
-    private var extra = false
     private suspend fun say(text: String, status: String, cached: AirClip? = null, guard: () -> Boolean = { true }, onAir: () -> Unit = {}): Boolean {
-        state(status)
+        state(if (cached == null && !speech.ready(text)) "正在合成语音…" else status)
         var began = false
+        var start = 0L
         try {
             val ok = speech.play(text, cached, guard) {
+                state(status)
+                start = android.os.SystemClock.elapsedRealtime()
                 audio.volume(host, true); spoken(text); began = true; onAir()
             }
             host.ensureActive()
-            if (ok) failures = 0 else if (guard() && ++failures >= 3) error("语音连续失败")
-            return began
+            if (ok && began) clock.add(android.os.SystemClock.elapsedRealtime() - start)
+            if (!ok && guard() && cached == null) {
+                throw RadioProblem(if (began) "语音播放中断，点播放重试" else "语音未能播放，点播放重试")
+            }
+            return ok && began
         } finally {
             if (host.isActive && began) { spoken(null); audio.volume(host, false) }
         }
@@ -47,28 +65,14 @@ internal class RadioAir(
     private suspend fun gap() { delay((memory.settings.gap * 1000).toLong()) }
     private suspend fun opening() {
         if (!stock.opening) return
-        val allowFirstSong = program.label.isEmpty() && memory.settings.music
         state("准备节目…")
-        if (allowFirstSong) program.prime(host, null)
-        program.crossed(host, "")
-        val deadline = android.os.SystemClock.elapsedRealtime() + 45000L
-        while (stock.opening && !audio.live && android.os.SystemClock.elapsedRealtime() < deadline) {
+        if (!program.owesSong) program.crossed(host, "")
+        while (!audio.live && !program.owesSong) {
             val head = program.peek()
             if (head != null && speech.ready(head.text)) break
-            val held = stock.next()
-            if (held != null) {
-                say(held.text, "开场", held.clip) { program.heard("主持", held.text) }
-                gap(); continue
-            }
-            if (!allowFirstSong || head != null || !program.preparing()) break
-            val first = program.takeOpening()
-            if (first != null) {
-                state("音乐准备中…")
-                val live = program.attempts(first).firstOrNull { audio.start(it) }
-                if (live != null) program.started(host, live)
-                break
-            }
-            delay(100)
+            val held = stock.next() ?: break
+            say(held.text, "开场", held.clip) { program.heard("主持", held.text) }
+            gap()
         }
         stock.ready()
     }
@@ -76,6 +80,7 @@ internal class RadioAir(
         val song = audio.current ?: return
         if (song != lastSong) {
             lastSong = song
+            clock.reset()
             ride = if (Random.nextBoolean()) Random.nextInt(8000,12001) else 0
             program.crossed(host, song.label)
             val intro = program.intro(song)
@@ -102,42 +107,51 @@ internal class RadioAir(
         delay(120)
     }
     private suspend fun point(line: RadioProgram.Line) {
-        val aired = say(line.text, program.label) {
+        say(line.text, program.label) {
             program.aired(line)
+            if (line.last) {
+                // Preload the next point while the current voice is still playing.
+                if (!memory.settings.music || (!program.listenerRequest() && !clock.due(memory.settings.blend))) {
+                    program.crossed(host, "")
+                } else program.prime(host, audio.current)
+            }
             stock.replenish(host, speech, generate)
         }
-        if (!aired) program.skip(line)
     }
     private suspend fun songBoundary() {
-        talkPoints++
         val prefs = memory.settings
-        val skip = !prefs.music || (prefs.blend == "more_talk" && talkPoints % 2 == 1 && !program.forcedSong())
-        state(if (skip) "准备下一段…" else "音乐准备中…")
-        if (!prefs.music) { program.crossed(host, ""); return }
-        val next = program.atBreak()
-        if (!skip && next != null) {
-            val song = program.attempts(next).firstOrNull { audio.start(it) }
-            if (song != null) {
-                program.started(host, song)
-                extra = prefs.blend == "more_music"
+        if (prefs.music && (program.listenerRequest() || clock.due(prefs.blend))) {
+            state("音乐准备中…")
+            val next = program.atBreak()
+            if (next != null) {
+                val song = withTimeoutOrNull(8000L) { program.attempts(next).firstOrNull { audio.start(it) } }
+                if (song != null) program.started(host, song)
             }
         }
         program.crossed(host, audio.track)
     }
+    private suspend fun nextLine(): RadioProgram.Line = coroutineScope {
+        val next = async { radioAttempt { program.next(host) } }
+        if (!next.isCompleted) {
+            state("正在准备下一段…")
+            withTimeoutOrNull(3500L) { next.join() }
+            if (!next.isCompleted) stock.reserve()?.let { spare ->
+                say(spare.text, "节目间隙", spare.clip) { program.heard("主持", spare.text) }
+            }
+        }
+        state("正在准备口播…")
+        withTimeoutOrNull(26_000L) { next.await() } ?: kotlin.run {
+            val reason = if (next.isCompleted) "口播稿生成失败" else "口播稿等待超时"
+            next.cancel()
+            throw RadioProblem("$reason，点播放重试")
+        }
+    }
     suspend fun run() {
         opening()
-        var missed = 0
         while (currentCoroutineContext().isActive) {
             if (audio.live) { onMusic(); continue }
             if (audio.switching) { delay(100); continue }
-            if (lastSong != null) {
-                lastSong = null
-                if (extra && memory.settings.music && !program.owesSong) {
-                    extra = false
-                    val song = program.takeOpening()
-                    if (song != null && audio.start(song)) { program.started(host, song); continue }
-                }
-            }
+            lastSong = null
             if (program.owesSong) { songBoundary(); continue }
             if (program.away) {
                 state("暂离 · 音乐陪伴")
@@ -148,14 +162,9 @@ internal class RadioAir(
                 }
                 delay(1000); continue
             }
-            state(program.label.ifBlank { "准备节目…" })
-            val line = radioAttempt { withTimeoutOrNull(120_000L) { program.next(host) } }
-            host.ensureActive()
-            if (line == null) {
-                if (++missed >= 2) error("节目生成未完成")
-                gap(); continue
-            }
-            missed = 0; point(line); gap()
+            val line = program.peek() ?: nextLine()
+            point(line)
+            gap()
         }
     }
 }

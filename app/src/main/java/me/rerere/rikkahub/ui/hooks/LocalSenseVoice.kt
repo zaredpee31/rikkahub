@@ -40,7 +40,7 @@ internal object LocalSenseVoice {
         assetManager = context.applicationContext.assets,
         config = VadModelConfig(sileroVadModelConfig = SileroVadModelConfig(
             model = "call-zh/silero_vad.onnx", minSilenceDuration = 1.4f,
-            minSpeechDuration = .16f, maxSpeechDuration = 24f, windowSize = 512
+            threshold = .65f, minSpeechDuration = .224f, maxSpeechDuration = 24f, windowSize = 512
         ), sampleRate = RATE)
     )
 

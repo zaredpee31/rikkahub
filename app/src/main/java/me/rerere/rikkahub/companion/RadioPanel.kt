@@ -229,8 +229,17 @@ internal fun RadioPanel(who: String, chat: String, dismiss: () -> Unit) {
                     }
                     if (!compact) {
                         Text(fm.showName.ifBlank { "正在准备节目" }, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                        Text(fm.subject.ifBlank { fm.title }, fontSize = 13.sp, color = fmSub, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val showStatus = !playing || fm.title.startsWith("正在") || fm.title.startsWith("准备")
+                        Text(if (showStatus) fm.title else fm.subject.ifBlank { fm.title }, fontSize = 13.sp, color = fmSub, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Spacer(Modifier.height(7.dp)); RadioMeter(playing)
+                    }
+                    if (h > 300.dp) Row(Modifier.fillMaxWidth().height(38.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        Text(if (fm.bedEnabled) "底乐 · 开" else "底乐 · 关",
+                            Modifier.clickable(enabled = !fm.micHeld, role = Role.Button) { fm.toggleBed() }.padding(9.dp),
+                            fontSize = 12.sp, color = if (fm.bedEnabled) fmRose else fmSub)
+                        Text(if (fm.songsEnabled) "插歌 · 开" else "插歌 · 关",
+                            Modifier.clickable(enabled = !fm.micHeld, role = Role.Button) { fm.toggleSongs() }.padding(9.dp),
+                            fontSize = 12.sp, color = if (fm.songsEnabled) fmRose else fmSub)
                     }
                     Box(Modifier.fillMaxWidth().weight(1f).padding(vertical = 6.dp)) { RadioLines() }
                     if (!compact) {

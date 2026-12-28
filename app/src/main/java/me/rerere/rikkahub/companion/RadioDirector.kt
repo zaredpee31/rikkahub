@@ -153,7 +153,19 @@ internal class RadioMix(private val scope: CoroutineScope, private val bed: Radi
     private fun follow(p: MediaPlayer) {
         fade?.cancel()
         fade = scope.launch {
+            var position = -1
+            var lastProgress = SystemClock.elapsedRealtime()
             while (isActive && player === p && !held) {
+                val now = SystemClock.elapsedRealtime()
+                val cursor = runCatching { p.currentPosition }.getOrDefault(position)
+                if (cursor != position) {
+                    lastProgress = now
+                    position = cursor
+                } else if (now - lastProgress >= 10_000L) {
+                    // A stalled music player must not keep the host off air indefinitely.
+                    close()
+                    break
+                }
                 val left = runCatching { if (p.duration > 0) p.duration - p.currentPosition else Int.MAX_VALUE }
                     .getOrDefault(Int.MAX_VALUE)
                 val tail = left <= RadioBed.FADE_MS
@@ -184,16 +196,27 @@ internal class RadioMix(private val scope: CoroutineScope, private val bed: Radi
         fade?.cancel(); ramp?.cancel(); bed.pause()
         if (ready) runCatching { player?.pause() }.onFailure { close() }
     }
+    private var bedEnabled = false
+    fun setBed(enabled: Boolean) {
+        bedEnabled = enabled
+        if (!enabled) bed.release() else if (!held) bed.resume(ready)
+    }
+    var allowSongs = true
+        private set
+    fun setSongs(enabled: Boolean) {
+        allowSongs = enabled
+        if (!enabled) close()
+    }
     fun resumeTrack() {
         if (!held) return
         held = false
-        bed.resume(ready)
+        if (bedEnabled) bed.resume(ready)
         if (ready) player?.let { p -> runCatching { p.start(); follow(p) }.onFailure { close() } }
     }
     // Prepare separately. A failed or cancelled handover must not cut the current track.
     suspend fun start(tune: Tune): Boolean {
         currentCoroutineContext().ensureActive()
-        if (tune.path.isEmpty()) return false
+        if (!allowSongs || tune.path.isEmpty()) return false
         val candidate = runCatching { MediaPlayer() }.getOrNull() ?: return false
         val prepared = CompletableDeferred<Boolean>()
         try {
@@ -208,7 +231,7 @@ internal class RadioMix(private val scope: CoroutineScope, private val bed: Radi
             }
             candidate.setDataSource(cache.source(tune))
             candidate.prepareAsync()
-            if (withTimeoutOrNull(12000) { prepared.await() } != true || held) return false
+            if (withTimeoutOrNull(12000) { prepared.await() } != true || held || !allowSongs) return false
             currentCoroutineContext().ensureActive()
             val old = player
             val initial = if (old == null) 0f else 1f
@@ -276,6 +299,26 @@ internal object RadioDirector {
     private var serial = 0L
     var currentCaption by mutableLongStateOf(0L)
         private set
+    var bedEnabled by mutableStateOf(false)
+        private set
+    var songsEnabled by mutableStateOf(true)
+        private set
+    private fun syncMusic() {
+        val settings = brain?.program?.memory?.settings ?: return
+        bedEnabled = settings.bed
+        songsEnabled = settings.music
+        mix?.setBed(bedEnabled)
+        mix?.setSongs(songsEnabled)
+    }
+    fun toggleBed() {
+        brain?.program?.memory?.configure(StationPatch(bed = !bedEnabled))
+        syncMusic()
+    }
+    fun toggleSongs() {
+        brain?.program?.setMusic(!songsEnabled)
+        if (songsEnabled) { switch?.cancel(); switch = null; mix?.switching = false }
+        syncMusic()
+    }
     var musicLabel by mutableStateOf("")
         private set
     var showName by mutableStateOf("")
@@ -316,6 +359,7 @@ internal object RadioDirector {
         val host = RadioBrain(app, who, id)
         owner = who; chat = id; brain = host
         mix = RadioMix(scope, RadioBed(app, who, scope, host.cache) { host.music }, host.cache)
+        syncMusic()
         manager = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         resume()
     }
@@ -417,7 +461,7 @@ internal object RadioDirector {
                     check(manager?.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
                     focus = request
                 }
-                // Load the bed without waiting for planning, a first draft, or TTS.
+                // Spoken audio works independently of either music layer.
                 audio.resumeTrack()
                 val koin = GlobalContext.get()
                 val settings = koin.get<SettingsStore>().awaitLoaded()
@@ -460,14 +504,19 @@ internal object RadioDirector {
                 val question = interrupted
                 val copy = replay
                 if (question.isNotBlank()) {
-                    val answer = program.reply(question, audio.current)
+                    val answer = withTimeoutOrNull(30_000L) { program.reply(question, audio.current) }
+                        ?: throw RadioProblem("插话回复超时，点播放重试")
+                    syncMusic()
                     ensureActive(); interrupted = ""
                     if (answer.action == "switch_music") changeSong(answer.hint.trim(), answer.track)
-                    air.reply(answer); ensureActive(); switch?.join()
+                    air.reply(answer); ensureActive()
+                    if (withTimeoutOrNull(10_000L) { switch?.join(); true } != true) switch?.cancel()
                 } else if (copy != null) {
                     replay = null; air.repeatLine(copy)
                 }
                 air.run()
+            } catch (e: RadioProblem) {
+                if (token == version && running) pause(e.message ?: "电台中断，点播放重试")
             } catch (e: CancellationException) {
                 if (token == version && running) pause("已中断，点重试")
                 throw e

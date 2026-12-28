@@ -41,7 +41,8 @@ internal class RadioStock(context: Context, owner: String) {
         key = fingerprint; openers.clear(); openers.addAll(lines.first); bye = lines.second; refreshed = false
     }
     fun next() = if (opening) openers.removeFirstOrNull() else null
-    fun ready() { opening = false; openers.clear() }
+    fun ready() { opening = false }
+    fun reserve() = openers.removeFirstOrNull()
     private fun read(name: String, id: String): List<StockLine> = runCatching {
         DataInputStream(File(root, name).inputStream().buffered()).use { data ->
             check(data.readUTF() == id)
@@ -84,7 +85,7 @@ internal class RadioStock(context: Context, owner: String) {
                     val old = withContext(Dispatchers.IO) { read("open", id).map { it.text } }
                     val needBye = bye == null || System.currentTimeMillis() - File(root,"bye").lastModified() >= 72 * HOUR_MS
                     val script = readRadioObject<StockScript>(generate("""
-                        为以后的开播准备五段连续但可随时独立结束的短口播，每段几句，无标签。不要提时间、日期、季节、离开多久、重逢、以前的对话、歌曲或播放状态。不重复上次的措辞：$old。
+                        为以后开播或节目间隙准备五段可单独使用、相互独立的有趣小观察，每段几句，无标签。不要提时间、日期、季节、离开多久、重逢、以前的对话、歌曲或播放状态。不重复上次的措辞：$old。
                         ${if (needBye) "再写一句同样要求的收播告别语。" else "不写告别语。"}
                         只返回JSON：{"opener":["第一段","第二段","第三段","第四段","第五段"],"farewell":""}
                     """.trimIndent())) ?: return@radioAttempt
@@ -119,7 +120,7 @@ internal class RadioVoice(
         val result = TextChunker(160).split(clean).map { chunk ->
             slots.withPermit {
                 currentCoroutineContext().ensureActive()
-                val response = withTimeoutOrNull(45000) { synth.synthesize(provider, chunk) }
+                val response = withTimeoutOrNull(20_000L) { synth.synthesize(provider, chunk) }
                 checkNotNull(response).also { check(it.audioData.isNotEmpty()) }
             }
         }
@@ -133,25 +134,38 @@ internal class RadioVoice(
     suspend fun play(text: String, cached: AirClip? = null, guard: () -> Boolean, before: () -> Unit): Boolean {
         val job = if (cached == null) pending.remove(text) else null
         val clip = try {
-            cached ?: (if (job != null) job.await() else render(text)) ?: return false
+            cached ?: withTimeoutOrNull(22_000L) {
+                if (job != null) job.await() else render(text)
+            } ?: run { job?.cancel(); return false }
         } catch (e: CancellationException) {
             currentCoroutineContext().ensureActive()
             return false
         }
         currentCoroutineContext().ensureActive()
         if (disposed || !guard()) return false
-        before()
+        var started = false
+        fun startedOnce() {
+            if (!started) { started = true; before() }
+        }
         return try {
             val units = TextChunker(160).split(text.stripMarkdown().trim())
             clip.forEachIndexed { i, item ->
                 progress = i.toFloat() / clip.size
                 val cues = RadioSentences.split(units.getOrNull(i)?.text.orEmpty())
                 // Reuse the player's media clock. Never publish a pre-rendered or buffering clip.
-                coroutineScope {
+                val completed = coroutineScope {
                     var emitted = 0
+                    var lastMove = android.os.SystemClock.elapsedRealtime()
+                    var position = 0L
+                    val playback = async(start = CoroutineStart.UNDISPATCHED) { player.play(item) }
                     val observer = launch(start = CoroutineStart.UNDISPATCHED) {
                         player.playbackState.collect { frame ->
                             if (!disposed && frame.status == PlaybackStatus.Playing && frame.positionMs > 0L) {
+                                if (frame.positionMs > position) {
+                                    position = frame.positionMs
+                                    lastMove = android.os.SystemClock.elapsedRealtime()
+                                    startedOnce()
+                                }
                                 val portion = if (frame.durationMs > 0L) (frame.positionMs.toDouble() / frame.durationMs).coerceIn(0.0, 1.0) else 0.0
                                 progress = (i + portion.toFloat()) / clip.size
                                 val count = RadioSentences.visible(cues, portion)
@@ -160,11 +174,21 @@ internal class RadioVoice(
                         }
                     }
                     try {
-                        player.play(item)
+                        while (!playback.isCompleted) {
+                            if (android.os.SystemClock.elapsedRealtime() - lastMove > 10_000L) {
+                                playback.cancelAndJoin()
+                                return@coroutineScope false
+                            }
+                            delay(80L)
+                        }
+                        playback.await()
                         ensureActive()
+                        startedOnce()
                         while (emitted < cues.size) onSentence(cues[emitted++])
+                        true
                     } finally { observer.cancel() }
                 }
+                if (!completed) return false
             }
             true
         } catch (e: CancellationException) { throw e }

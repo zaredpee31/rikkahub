@@ -41,7 +41,11 @@ internal class RadioProgram(
     fun peek() = buffer.firstOrNull()
     fun preparing() = ahead?.isActive == true || picking?.isActive == true
     fun takeOpening() = if ((away || pickedFor == null) && !explicit) queue.removeFirstOrNull() else null
-    fun forcedSong() = explicit || pickedFor != null
+    fun listenerRequest() = explicit
+    fun setMusic(enabled: Boolean) {
+        memory.configure(StationPatch(music = enabled))
+        if (!enabled) { clearMusic(); present() }
+    }
     fun intro(song: Tune) = intros[song.key].orEmpty()
     fun markAnnounced(song: Tune): Boolean {
         if (announced == song.key) return false
@@ -146,7 +150,7 @@ internal class RadioProgram(
         if (!explicit) {
             val track = run.plan.points[run.next].track?.takeIf { run.id == Show.record && it.title.isNotBlank() }
             if (track != pickedFor) { clearMusic(); pickedFor = track }
-            prime(scope, liveTune)
+            if (memory.settings.music && track != null) prime(scope, liveTune)
         }
         val anchor = if (memory.settings.anchors && !run.opened && run.next == 0) OnAirPolicy.anchor(LocalDateTime.now())?.takeUnless { it == lastAnchor() } else null
         val prompt = RadioCopy.point(run, said, desk.resumed, returning, afterSong, anchor, transcript()) + "\n播出语言：${memory.settings.language}。互动状态：$activity，时段：${OnAirPolicy.scene(LocalDateTime.now().hour)}。"
@@ -169,11 +173,6 @@ internal class RadioProgram(
         if (buffer.isEmpty()) fill(scope)
         return buffer.first()
     }
-    fun skip(line: Line) {
-        if (buffer.firstOrNull() !== line) return
-        buffer.removeFirst()
-        if (line.last) { desk.pointAired(line.index); boundary = true; said = 0 }
-    }
     fun aired(line: Line) {
         if (buffer.firstOrNull() !== line) return
         buffer.removeFirst()
@@ -195,6 +194,7 @@ internal class RadioProgram(
         if (!away && ahead?.isActive != true && buffer.isEmpty()) ahead = scope.async { radioAttempt { fill(scope) }; Unit }
     }
     fun interrupt() {
+        ahead?.cancel(); ahead = null
         present(); drop(buffer.map { it.text }); buffer.clear(); returning = true; afterSong = ""
     }
     suspend fun reply(line: String, live: Tune?): Direction {
@@ -208,10 +208,10 @@ internal class RadioProgram(
         if (result.action == "end_confirmed") result = result.copy(action = "")
         when (result.action) {
             "end_broadcast" -> if (asked) result = result.copy(action = "end_confirmed") else armed = true
-            "away" -> absent = true
+            "away" -> absent = memory.settings.music
             "change_settings" -> result.patch?.let {
                 memory.configure(it)
-                if (!memory.settings.music) clearMusic()
+                if (!memory.settings.music) { clearMusic(); present() }
                 if (!memory.settings.rwt) newsTask?.cancel()
             }
             "recall_memory" -> {
@@ -345,6 +345,6 @@ internal class RadioProgram(
         queue.removeAll { it.key == song.key }
         liveTune = song
         desk.started(song)
-        if (desk.current?.id != Show.record) prime(scope, song)
+        if (away) prime(scope, song)
     }
 }

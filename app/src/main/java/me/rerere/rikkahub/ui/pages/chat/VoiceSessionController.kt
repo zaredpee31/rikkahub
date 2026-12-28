@@ -113,19 +113,20 @@ class VoiceSessionController(
                             mutableState.value = VoiceSessionState(VoicePhase.Error, error = text)
                             return@launch
                         }
-                        "ready", "interrupt" -> {
-                            pending?.cancel()
+                        "ready" -> {
                             mutableState.value = VoiceSessionState(VoicePhase.Listening)
                         }
                         "silence" -> if (state.value.phase == VoicePhase.Transcribing) {
                             mutableState.value = VoiceSessionState(VoicePhase.Listening)
                         }
-                        "speech" -> {
-                            pending?.cancel()
+                        "speech" -> if (pending?.isActive != true) {
                             mutableState.value = VoiceSessionState(VoicePhase.Transcribing)
                         }
                         "final" -> {
-                            pending?.cancel()
+                            // Never revoke a response based on volume or VAD alone.
+                            val previous = pending
+                            previous?.cancel()
+                            call.stopReply()
                             mutableState.value = VoiceSessionState(VoicePhase.Waiting)
                             pending = launch response@{
                                 try {

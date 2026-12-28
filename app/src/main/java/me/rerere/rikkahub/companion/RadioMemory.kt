@@ -7,12 +7,12 @@ import kotlinx.serialization.encodeToString
 @Serializable internal data class StationPrefs(
     val music: Boolean = true, val anchors: Boolean = true, val rwt: Boolean = true,
     val gap: Double = 2.0, val window: Int = 12, val language: String = "中文",
-    val familiar: Int = 30, val blend: String = "balanced"
+    val familiar: Int = 30, val blend: String = "balanced", val bed: Boolean = false
 )
 @Serializable internal data class StationPatch(
     val music: Boolean? = null, val anchors: Boolean? = null, val rwt: Boolean? = null,
     val breathingRoom: Double? = null, val memorySpan: Int? = null, val language: String? = null,
-    val familiar: Int? = null, val mix: String? = null
+    val familiar: Int? = null, val mix: String? = null, val bed: Boolean? = null
 )
 @Serializable internal data class StationBook(
     val settings: StationPrefs = StationPrefs(), val notes: List<String> = emptyList(),
@@ -28,7 +28,7 @@ internal class RadioMemory(saved: String? = null, private val write: (String) ->
     private fun save(book: StationBook) { data = book; write(radioJson.encodeToString(book)) }
     fun configure(p: StationPatch) {
         val s = settings
-        save(data.copy(settings = s.copy(music = p.music ?: s.music, anchors = p.anchors ?: s.anchors,
+        save(data.copy(settings = s.copy(music = p.music ?: s.music, bed = p.bed ?: s.bed, anchors = p.anchors ?: s.anchors,
             rwt = p.rwt ?: s.rwt, gap = p.breathingRoom?.coerceIn(0.0,10.0) ?: s.gap,
             window = p.memorySpan?.coerceIn(4,48) ?: s.window,
             language = p.language?.take(32)?.ifBlank { "中文" } ?: s.language,
