@@ -3,8 +3,6 @@ package me.rerere.rikkahub.companion
 import kotlinx.coroutines.*
 import kotlin.random.Random
 
-internal class RadioProblem(reason: String) : Exception(reason)
-
 // Only actual host playback counts, never time spent waiting, paused or on music.
 internal class HostClock {
     private var played = 0L
@@ -42,7 +40,7 @@ internal class RadioAir(
             host.ensureActive()
             if (ok && began) clock.add(android.os.SystemClock.elapsedRealtime() - start)
             if (!ok && guard() && cached == null) {
-                throw RadioProblem(if (began) "语音播放中断，点播放重试" else "语音未能播放，点播放重试")
+                throw RadioProblem(if (began) "语音播放中断，点播放重试" else "播放器未能启动，点播放重试")
             }
             return ok && began
         } finally {
@@ -130,20 +128,9 @@ internal class RadioAir(
         }
         program.crossed(host, audio.track)
     }
-    private suspend fun nextLine(): RadioProgram.Line = coroutineScope {
-        val next = async { radioAttempt { program.next(host) } }
-        if (!next.isCompleted) {
-            state("正在准备下一段…")
-            withTimeoutOrNull(3500L) { next.join() }
-            if (!next.isCompleted) stock.reserve()?.let { spare ->
-                say(spare.text, "节目间隙", spare.clip) { program.heard("主持", spare.text) }
-            }
-        }
-        state("正在准备口播…")
-        withTimeoutOrNull(26_000L) { next.await() } ?: kotlin.run {
-            val reason = if (next.isCompleted) "口播稿生成失败" else "口播稿等待超时"
-            next.cancel()
-            throw RadioProblem("$reason，点播放重试")
+    private suspend fun nextLine(): RadioProgram.Line = program.next(host, state) {
+        stock.reserve()?.let { spare ->
+            say(spare.text, "节目间隙", spare.clip) { program.heard("主持", spare.text) }
         }
     }
     suspend fun run() {
@@ -162,7 +149,7 @@ internal class RadioAir(
                 }
                 delay(1000); continue
             }
-            val line = program.peek() ?: nextLine()
+            val line = nextLine()
             point(line)
             gap()
         }

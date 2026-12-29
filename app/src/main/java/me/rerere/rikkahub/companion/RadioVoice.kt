@@ -134,13 +134,12 @@ internal class RadioVoice(
     suspend fun play(text: String, cached: AirClip? = null, guard: () -> Boolean, before: () -> Unit): Boolean {
         val job = if (cached == null) pending.remove(text) else null
         val clip = try {
-            cached ?: withTimeoutOrNull(22_000L) {
-                if (job != null) job.await() else render(text)
-            } ?: run { job?.cancel(); return false }
+            // Each synthesis chunk has its own deadline; queue time is not a failed chunk.
+            cached ?: (if (job != null) job.await() else render(text))
         } catch (e: CancellationException) {
             currentCoroutineContext().ensureActive()
-            return false
-        }
+            null
+        } ?: throw RadioProblem("语音合成失败，点播放重试")
         currentCoroutineContext().ensureActive()
         if (disposed || !guard()) return false
         var started = false
