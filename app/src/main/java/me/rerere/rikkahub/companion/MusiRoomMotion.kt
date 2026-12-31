@@ -25,6 +25,7 @@ import kotlin.math.roundToInt
 private class Patch(
     val x: Int, val y: Int, val width: Int, val height: Int,
     val firstRow: Int, val columns: Int, val frames: IntArray,
+    val destWidth: Int = width, val destHeight: Int = height,
 )
 
 private val tracks = arrayOf(
@@ -88,13 +89,166 @@ private val tracks = arrayOf(
             2, 2, 3, 3, 3, 3, 3, 3, 0, 0, 0, 0, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3,
         )),
     ),
+    // idle
+    arrayOf(
+        Patch(423, 144, 10, 9, 0, 2, intArrayOf(
+            0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0,
+        ), 69, 61),
+        Patch(492, 89, 5, 10, 11, 9, intArrayOf(
+            0, 0, 0, 0, 0, 0, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 0, 0, 0, 0,
+        ), 34, 68),
+        Patch(663, 116, 5, 5, 23, 2, intArrayOf(
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1,
+            1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1,
+            1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        ), 34, 34),
+        Patch(902, 96, 4, 7, 30, 2, intArrayOf(
+            0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        ), 27, 48),
+        Patch(1011, 82, 2, 6, 39, 5, intArrayOf(
+            0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 4, 4, 4, 4, 4, 4, 4, 4,
+            0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 4, 4, 4, 4, 4, 4, 4, 4,
+            0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 4, 4, 4, 4, 4, 4, 4, 4,
+            0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 4, 4, 4, 4, 4, 4, 4, 4,
+        ), 14, 41),
+    ),
+    // work
+    arrayOf(
+        Patch(458, 102, 22, 15, 0, 12, intArrayOf(
+            0, 0, 1, 2, 0, 3, 4, 5, 3, 3, 4, 5, 3, 3, 4, 5, 3, 6, 6, 6, 7, 7, 7, 7,
+            0, 0, 1, 2, 0, 8, 9, 10, 8, 8, 9, 10, 8, 8, 9, 10, 8, 11, 11, 11, 11, 7, 7, 7,
+            0, 0, 1, 2, 0, 3, 4, 5, 3, 3, 4, 5, 3, 3, 4, 5, 3, 6, 6, 6, 7, 7, 7, 7,
+            0, 0, 1, 2, 0, 8, 9, 10, 8, 8, 9, 10, 8, 8, 9, 10, 8, 11, 11, 11, 11, 7, 7, 7,
+        ), 150, 103),
+        Patch(601, 109, 12, 10, 17, 6, intArrayOf(
+            0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 5, 5, 5, 5, 5, 5, 5,
+            0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 5, 5, 5, 5, 5, 5, 5,
+            0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 5, 5, 5, 5, 5, 5, 5,
+            0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 5, 5, 5, 5, 5, 5, 5,
+        ), 82, 69),
+        Patch(902, 96, 4, 7, 29, 2, intArrayOf(
+            0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        ), 27, 48),
+        Patch(1011, 82, 2, 6, 38, 5, intArrayOf(
+            0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 4, 4, 4, 4, 4, 4, 4, 4,
+            0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 4, 4, 4, 4, 4, 4, 4, 4,
+            0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 4, 4, 4, 4, 4, 4, 4, 4,
+            0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 4, 4, 4, 4, 4, 4, 4, 4,
+        ), 14, 41),
+    ),
+    // metro
+    arrayOf(
+        Patch(0, 68, 4, 12, 0, 85, intArrayOf(
+            0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23,
+            24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47,
+            48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71,
+            72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95,
+        ), 27, 82),
+        Patch(96, 68, 13, 12, 28, 34, intArrayOf(
+            0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23,
+            24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47,
+            48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71,
+            72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95,
+        ), 88, 82),
+        Patch(280, 48, 76, 16, 70, 6, intArrayOf(
+            0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23,
+            24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47,
+            48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71,
+            72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95,
+        ), 519, 109),
+        Patch(526, 157, 17, 9, 358, 4, intArrayOf(
+            0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        ), 116, 62),
+        Patch(540, 232, 14, 5, 369, 8, intArrayOf(
+            0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 4, 4,
+            4, 4, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 6, 6, 6, 6, 6, 7, 0, 0,
+            0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 4, 4,
+            4, 4, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 6, 6, 6, 6, 6, 7, 0, 0,
+        ), 95, 34),
+        Patch(492, 157, 5, 6, 376, 6, intArrayOf(
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        ), 34, 41),
+        Patch(902, 96, 4, 7, 384, 2, intArrayOf(
+            0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+            1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+            1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1,
+            1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0,
+        ), 27, 48),
+    ),
+    // sofa
+    arrayOf(
+        Patch(587, 20, 44, 19, 0, 11, intArrayOf(
+            0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23,
+            24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47,
+            48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71,
+            72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95,
+        ), 301, 130),
+        Patch(389, 102, 28, 15, 189, 7, intArrayOf(
+            0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3,
+            3, 3, 3, 3, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5, 5, 5, 6, 6, 6, 6, 6, 6, 6, 6,
+            0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3,
+            3, 3, 3, 3, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5, 5, 5, 6, 6, 6, 6, 6, 6, 6, 6,
+        ), 192, 103),
+        Patch(526, 96, 5, 4, 206, 3, intArrayOf(
+            0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2,
+            2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2,
+            2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        ), 34, 27),
+        Patch(676, 178, 12, 8, 212, 3, intArrayOf(
+            0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 2, 2, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 2, 2, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        ), 82, 54),
+        Patch(922, 109, 3, 4, 222, 2, intArrayOf(
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0,
+        ), 21, 28),
+        Patch(96, 55, 3, 3, 228, 2, intArrayOf(
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        ), 20, 20),
+        Patch(239, 68, 3, 3, 233, 2, intArrayOf(
+            0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+            1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+            1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1, 1,
+            1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0,
+        ), 21, 21),
+    ),
 )
 
 private val phrases = arrayOf(
     "早安，小葵", "闻到咖啡没", "给你留一口", "新叶子长啦",
     "想老婆了", "要不要加奶", "给你拉朵花", "小心烫",
     "被角掖好了", "靠近一点点", "晚安，小葵", "做个好梦",
-    "阿辞在想事", "阿辞在听歌",
+    "想老公了", "偷偷回一句", "再摸五分钟", "午饭吃什么",
+    "还改个屁", "又来一版", "改回第一版", "下班倒计时",
+    "下班啦", "今天有座", "下一站是家", "带崽崽回家",
+    "就看一集", "再看一集", "再一集嘛", "被你发现了",
 )
 // Scene labels share the phone's default typeface. Size them in artwork coordinates
 // so that the longest caption stays inside its speech balloon on all screen widths.
@@ -131,18 +285,48 @@ private fun DrawScope.patch(
     )
 }
 
+// Keep original scene indices, so existing art, tracks and phrases stay paired.
+internal class MusiRoomSpec(
+    val background: Int, val atlas: Int,
+    val bookX: Int, val bookY: Int,
+    val kuiX: Int, val kuiY: Int, val kuiWidth: Int, val kuiHeight: Int,
+    val captionX: Int, val captionY: Int,
+)
+
+private val rooms = arrayOf(
+    MusiRoomSpec(R.drawable.musi_room_dawn, R.drawable.musi_frames_dawn,
+        471, 139, 652, 104, 136, 148, 161, 54),
+    MusiRoomSpec(R.drawable.musi_room_day, R.drawable.musi_frames_day,
+        252, 82, 390, 109, 136, 148, 463, 30),
+    MusiRoomSpec(R.drawable.musi_room_night, R.drawable.musi_frames_night,
+        518, 71, 240, 74, 136, 148, 172, 19),
+    MusiRoomSpec(R.drawable.musi_room_idle, R.drawable.musi_frames_idle,
+        163, 101, 340, 95, 157, 161, 384, 26),
+    MusiRoomSpec(R.drawable.musi_room_work, R.drawable.musi_frames_work,
+        163, 101, 467, 93, 177, 170, 480, 17),
+    MusiRoomSpec(R.drawable.musi_room_metro, R.drawable.musi_frames_metro,
+        290, 110, 507, 85, 164, 196, 534, 17),
+    MusiRoomSpec(R.drawable.musi_room_sofa, R.drawable.musi_frames_sofa,
+        134, 134, 465, 99, 147, 168, 342, 24),
+)
+
+internal fun musiRoomPart(hour: Int): Int = when (hour) {
+    in 6..8 -> 0  // 浇花
+    in 9..11 -> 3 // 摸鱼
+    in 12..13 -> 1 // 吧台
+    in 14..17 -> 4 // 干活
+    18 -> 5 // 地铁
+    in 19..21 -> 6 // 追剧
+    else -> 2 // 22:00–05:59
+}
+
+internal fun musiRoomSpec(part: Int): MusiRoomSpec = rooms[part]
+
 @Composable
 internal fun MusiRoomMotion(part: Int, busy: Boolean, listening: Boolean, paused: Boolean, modifier: Modifier) {
-    val background = ImageBitmap.imageResource(when (part) {
-        0 -> R.drawable.musi_room_dawn
-        1 -> R.drawable.musi_room_day
-        else -> R.drawable.musi_room_night
-    })
-    val atlas = ImageBitmap.imageResource(when (part) {
-        0 -> R.drawable.musi_frames_dawn
-        1 -> R.drawable.musi_frames_day
-        else -> R.drawable.musi_frames_night
-    })
+    val room = musiRoomSpec(part)
+    val background = ImageBitmap.imageResource(room.background)
+    val atlas = ImageBitmap.imageResource(room.atlas)
     val captionPaint = remember { android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG) }
     val heart = ImageBitmap.imageResource(R.drawable.musi_mood_heart)
     val ink = if (part == 1) 0xFFFFFBFF.toInt() else 0xFF534D60.toInt()
@@ -160,28 +344,30 @@ internal fun MusiRoomMotion(part: Int, busy: Boolean, listening: Boolean, paused
     val phrase by remember(part, busy, listening) {
         derivedStateOf {
             when {
-                busy -> 12
-                listening -> 13
-                else -> part * 4 + frame.intValue / 24
+                busy -> "阿辞在想事"
+                listening -> "阿辞在听歌"
+                else -> phrases[part * 4 + frame.intValue / 24]
             }
         }
     }
     val caption = phrase
-    Canvas(modifier.semantics { contentDescription = phrases[caption] }) {
+    Canvas(modifier.semantics { contentDescription = caption }) {
         val n = frame.intValue
         patch(background, 0, 0, 1168, 287, 0, 0)
         for (track in tracks[part]) {
             val tile = track.frames[n]
             val sx = tile % track.columns * (track.width + 2) + 1
             val sy = track.firstRow + tile / track.columns * (track.height + 2) + 1
-            patch(atlas, sx, sy, track.width, track.height, track.x, track.y)
+            patch(atlas, sx, sy, track.width, track.height, track.x, track.y, track.destWidth, track.destHeight)
         }
-        val x = when (part) { 0 -> 161; 1 -> 463; else -> 172 }
-        val y = when (part) { 0 -> 54; 1 -> 30; else -> 19 }
-        val label = phrases[caption]
+        val x = room.captionX
+        val y = room.captionY
+        val label = caption
         val textWidth = minOf(190, label.length * 36)
-        val center = x + 99f
+        val showHeart = part != 4 || busy || listening
+        val center = x + (if (part < 3) 99f else if (showHeart) 84f else 98f)
         drawMusiLabel(captionPaint, label, center, y + 21f, 36f, textWidth.toFloat(), 1168f, 287f, ink)
+        if (!showHeart) return@Canvas
         val heartCenter = center.roundToInt() + textWidth / 2 + 23
         val beat = when (n % 16) { 0, 1, 3 -> 2; else -> 0 }
         patch(heart, 0, 0, 28, 24, heartCenter - 14 - beat, y + 9 - beat,

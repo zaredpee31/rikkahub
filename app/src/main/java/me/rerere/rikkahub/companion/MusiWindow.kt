@@ -104,7 +104,7 @@ internal fun MusiTopBar(
             }
         }
         key(chatId, owner) {
-            val part = when (hour) { in 6..10 -> 0; in 11..17 -> 1; else -> 2 }
+            val part = musiRoomPart(hour)
             MusiWindowScene(part, owner, loading)
             Box(Modifier.widthIn(max = 540.dp).fillMaxWidth()) {
                 TogetherMusicPanel(owner = owner, share = share, musi = true, radioChat = chatId)
@@ -129,8 +129,9 @@ private fun MusiWindowScene(part: Int, owner: String, loading: Boolean) {
         val u = maxWidth / 1168f
         MusiRoomMotion(part, loading, listening, journalOpen, Modifier.fillMaxSize())
         // Keep the journal in the room. Its hit target also covers the NEW tab.
-        val bookX = when (part) { 0 -> 471; 1 -> 252; else -> 518 }
-        val bookY = when (part) { 0 -> 139; 1 -> 82; else -> 71 }
+        val room = musiRoomSpec(part)
+        val bookX = room.bookX
+        val bookY = room.bookY
         if (part == 0) {
             Image(painterResource(R.drawable.musi_pocket_table), null,
                 Modifier.offset(x = u * 448, y = u * 232).size(u * 156, u * 40),
@@ -144,9 +145,8 @@ private fun MusiWindowScene(part: Int, owner: String, loading: Boolean) {
         Box(Modifier.offset(x = u * (bookX - 20), y = u * (bookY - 16)).size(u * 164, u * 156)
             .semantics { contentDescription = if (unread) "口袋手帐，有新内容" else "口袋手帐" }
             .clickable(role = Role.Button) { journalOpen = true })
-        val kuiX = when (part) { 0 -> 652; 1 -> 390; else -> 240 }
-        val kuiY = when (part) { 0 -> 104; 1 -> 109; else -> 74 }
-        Box(Modifier.offset(x = u * kuiX, y = u * kuiY).size(u * 136, u * 148)
+        Box(Modifier.offset(x = u * room.kuiX, y = u * room.kuiY)
+            .size(u * room.kuiWidth, u * room.kuiHeight)
             .semantics { contentDescription = "养小葵" }
             .clickable(role = Role.Button) { kuiOpen = true })
         Box(Modifier.offset(x = u * 904, y = u * 78).size(u * 146, u * 148)
