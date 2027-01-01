@@ -6,6 +6,7 @@ package me.rerere.rikkahub.ui.pages.chat
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.os.SystemClock
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioManager
@@ -43,24 +44,25 @@ internal class LocalCall(private val context: Context) {
         set(value) {
             if (field != value) { field = value; muteEpoch++ }
         }
-    @Volatile private var routing: AudioManager? = null
+    @Volatile private var routing: CallRoute? = null
+    @Volatile private var track: AudioTrack? = null
+    @Volatile private var tailUntil = 0L
+    fun route(speaker: Boolean) = routing?.select(speaker) == true
+    fun isSpeaker() = routing?.speaker() == true
 
-    @Suppress("DEPRECATION")
-    fun route(speaker: Boolean): Boolean {
-        val manager = routing ?: return false
-        return runCatching { manager.isSpeakerphoneOn = speaker }.isSuccess
-    }
-
-    private var track: AudioTrack? = null
+    @Volatile private var lowered = false
     // A tentative interjection can duck playback, never flush it or cancel a reply.
     @Synchronized
     private fun duck(value: Boolean) {
-        track?.setVolume(if (value) .32f else 1f)
+        if (value == lowered) return
+        lowered = value
+        track?.setVolume(if (value) .08f else 1f)
     }
 
     @Synchronized
     fun stopReply() {
         val out = track ?: return
+        tailUntil = SystemClock.elapsedRealtime() + 180
         track = null
         runCatching { out.pause(); out.flush() }
     }
@@ -70,15 +72,15 @@ internal class LocalCall(private val context: Context) {
     suspend fun listen(event: (String, String) -> Unit) = withContext(Dispatchers.IO) {
         val manager = checkNotNull(context.getSystemService(AudioManager::class.java))
         val previousMode = manager.mode
-        val previousSpeaker = manager.isSpeakerphoneOn
+        val route = CallRoute(manager)
         var mic: AudioRecord? = null
         var echo: AcousticEchoCanceler? = null
         var noise: NoiseSuppressor? = null
         try {
             ensureActive()
             manager.mode = AudioManager.MODE_IN_COMMUNICATION
-            manager.isSpeakerphoneOn = true
-            routing = manager
+            routing = route
+            if (!route.headset() && !route.speaker()) route.select(true)
             val min = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
             check(min > 0)
             val recorder = AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, 16000,
@@ -86,12 +88,12 @@ internal class LocalCall(private val context: Context) {
             mic = recorder
             check(recorder.state == AudioRecord.STATE_INITIALIZED)
             if (AcousticEchoCanceler.isAvailable()) {
-                echo = AcousticEchoCanceler.create(recorder.audioSessionId)
-                echo?.setEnabled(true)
+                echo = runCatching { AcousticEchoCanceler.create(recorder.audioSessionId) }.getOrNull()
+                runCatching { echo?.setEnabled(true) }
             }
             if (NoiseSuppressor.isAvailable()) {
-                noise = NoiseSuppressor.create(recorder.audioSessionId)
-                noise?.setEnabled(true)
+                noise = runCatching { NoiseSuppressor.create(recorder.audioSessionId) }.getOrNull()
+                runCatching { noise?.setEnabled(true) }
             }
             LocalSenseVoice.warm(context)
             ensureActive()
@@ -99,6 +101,7 @@ internal class LocalCall(private val context: Context) {
             try {
                 recorder.startRecording()
                 check(recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING)
+                val effect = echo
                 event("ready", "")
                 val pcm = ShortArray(640) // 40 ms, same as Fuyue's 1280-byte PCM16 buffer
                 coroutineScope {
@@ -106,13 +109,18 @@ internal class LocalCall(private val context: Context) {
                     // Keep capture and barge-in live while the previous utterance is decoded.
                     val decoder = launch(Dispatchers.Default) {
                         for ((epoch, samples) in turns) {
+                            val stamp = SystemClock.elapsedRealtime()
                             if (muted || epoch != muteEpoch) continue
                             val text = if (CallSpeech.hasVoice(samples)) {
-                                LocalSenseVoice.recognize(context, samples)
+                                try { LocalSenseVoice.recognize(context, samples) }
+                                catch (_: Exception) { ensureActive(); event("recognition", ""); continue }
                             } else ""
                             ensureActive()
                             if (!muted && epoch == muteEpoch) {
-                                if (CallSpeech.hasWords(text)) event("final", text) else event("silence", "")
+                                if (CallSpeech.hasWords(text)) {
+                                    event("asr", (SystemClock.elapsedRealtime() - stamp).toString())
+                                    event("final", text)
+                                } else event("silence", "")
                             }
                         }
                     }
@@ -121,19 +129,40 @@ internal class LocalCall(private val context: Context) {
                     var epoch = muteEpoch
                     var detected = false
                     var ducked = false
+                    var blocked = false
+                    var safe = false
+                    var modeReported = false
+                    var nextCheck = 0L
+                    var speaker = route.speaker()
                     val activity = CallSpeech.Activity()
                     try {
                         while (isActive) {
                             val count = recorder.read(pcm, 0, pcm.size, AudioRecord.READ_BLOCKING)
                             ensureActive()
                             check(count > 0)
-                            if (epoch != muteEpoch) {
+                            val now = SystemClock.elapsedRealtime()
+                            if (now >= nextCheck) {
+                                nextCheck = now + 240
+                                val headset = route.headset()
+                                val actual = route.speaker()
+                                if (speaker != actual) { speaker = actual; event("route", "") }
+                                val canTalk = liveDuplex(headset, runCatching { effect?.enabled == true }.getOrDefault(false))
+                                if (safe != canTalk || !modeReported) {
+                                    modeReported = true
+                                    event("mode", if (canTalk) "yes" else "no")
+                                }
+                                safe = canTalk
+                            }
+                            // Unsafe duplex: drain, never transcribe the speaker or its tail.
+                            val block = !safe && (track != null || now < tailUntil)
+                            if (epoch != muteEpoch || block != blocked) {
+                                blocked = block
                                 epoch = muteEpoch
                                 vad.reset(); used = 0; detected = false
                                 duck(false); ducked = false; activity.clear()
                                 continue
                             }
-                            if (muted) continue
+                            if (muted || blocked) continue
                             for (i in 0 until count) {
                                 window[used++] = pcm[i] / 32768f
                                 if (used < window.size) continue
@@ -141,7 +170,7 @@ internal class LocalCall(private val context: Context) {
                                 vad.acceptWaveform(window)
                                 val speaking = vad.isSpeechDetected()
                                 val activeVoice = activity.push(CallSpeech.active(window, 0, window.size))
-                                val reduce = speaking && activeVoice
+                                val reduce = speaking && (activeVoice || detected)
                                 if (reduce && !detected) {
                                     detected = true
                                     event("speech", "")
@@ -167,17 +196,17 @@ internal class LocalCall(private val context: Context) {
             }
         } finally {
             runCatching { mic?.stop() }
-            echo?.release()
-            noise?.release()
-            mic?.release()
+            runCatching { echo?.release() }
+            runCatching { noise?.release() }
+            runCatching { mic?.release() }
             routing = null
-            manager.isSpeakerphoneOn = previousSpeaker
+            runCatching { route.close() }
             manager.mode = previousMode
         }
     }
 
     // MiniMax t2a_v2, like AC's provider, but stream PCM directly into the voice call track.
-    suspend fun speak(voice: TTSProviderSetting.MiniMax, text: String, onPlaying: () -> Unit) = withContext(Dispatchers.IO) {
+    suspend fun speak(voice: TTSProviderSetting.MiniMax, text: String, onAudio: () -> Unit, onPlaying: () -> Unit) = withContext(Dispatchers.IO) {
         val json = JSONObject().put("model", voice.model).put("text", text).put("stream", true)
             .put("stream_options", JSONObject().put("exclude_aggregated_audio", true))
             .put("voice_setting", JSONObject().put("voice_id", voice.voiceId).put("speed", voice.speed.toDouble()))
@@ -194,6 +223,12 @@ internal class LocalCall(private val context: Context) {
             .setTransferMode(AudioTrack.MODE_STREAM).build()
         try {
             var written = 0L
+            var started = false
+            fun observe(): Long {
+                val head = out.playbackHeadPosition.toLong()
+                if (!started && head > 0) { started = true; onPlaying() }
+                return head
+            }
             http.sseFlow(request).buffer(Channel.UNLIMITED).collect { item ->
                 ensureActive()
                 when (item) {
@@ -208,15 +243,18 @@ internal class LocalCall(private val context: Context) {
                             ((hex[2 * i].digitToInt(16) shl 4) or hex[2 * i + 1].digitToInt(16)).toByte()
                         }
                         if (written == 0L) {
+                            onAudio()
                             ensureActive()
                             synchronized(this@LocalCall) {
                                 check(track == null)
+                                ensureActive()
+                                if (lowered) out.setVolume(.08f)
                                 out.play()
                                 track = out
                             }
-                            onPlaying()
                         }
                         var offset = 0
+                        var moved = SystemClock.elapsedRealtime()
                         while (offset < bytes.size) {
                             ensureActive()
                             val n = synchronized(this@LocalCall) {
@@ -224,7 +262,11 @@ internal class LocalCall(private val context: Context) {
                                 out.write(bytes, offset, minOf(2400, bytes.size - offset), AudioTrack.WRITE_NON_BLOCKING)
                             }
                             check(n >= 0)
-                            if (n == 0) delay(8) else { offset += n; written += n }
+                            observe()
+                            if (n == 0) {
+                                check(SystemClock.elapsedRealtime() - moved < 3000) { "playback" }
+                                delay(8)
+                            } else { moved = SystemClock.elapsedRealtime(); offset += n; written += n }
                         }
                     }
                     else -> Unit
@@ -233,10 +275,12 @@ internal class LocalCall(private val context: Context) {
             check(written > 0)
             // At most half a second of queued PCM normally remains. Never wait forever on route loss.
             withTimeout(3000L) {
-                while (out.playbackHeadPosition.toLong() < written / 2 && synchronized(this@LocalCall) { track === out }) delay(12)
+                while (observe() < written / 2 && synchronized(this@LocalCall) { track === out }) delay(12)
             }
         } finally {
-            synchronized(this@LocalCall) { if (track === out) track = null }
+            synchronized(this@LocalCall) {
+                if (track === out) { tailUntil = SystemClock.elapsedRealtime() + 180; track = null }
+            }
             runCatching { out.pause(); out.flush() }
             out.release()
         }

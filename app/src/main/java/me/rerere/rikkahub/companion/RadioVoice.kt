@@ -109,47 +109,54 @@ internal class RadioVoice(
     private val player = AudioPlayer(context).also { it.setSpeed(speed) }
     private val synth = TtsSynthesizer(manager)
     private val slots = Semaphore(if (provider is TTSProviderSetting.SystemTTS) 1 else 2)
-    private val pending = linkedMapOf<String, Deferred<AirClip?>>()
+    // AC adaptation of Murmur director.ts: share one producer with the player per beat.
+    private val pending = linkedMapOf<String, AirPreparation<TTSResponse>>()
     private var disposed = false
     var onSentence: (String) -> Unit = {}
     var progress = 0f
         private set
-    suspend fun render(text: String): AirClip? = radioAttempt {
+    private suspend fun produce(text: String, send: (TTSResponse) -> Unit) {
         val clean = text.stripMarkdown().trim()
         check(clean.isNotBlank() && !clean.contains("<tool_call") && !clean.contains("<trace"))
-        val result = TextChunker(160).split(clean).map { chunk ->
-            slots.withPermit {
+        for (chunk in TextChunker(160).split(clean)) {
+            val part = slots.withPermit {
                 currentCoroutineContext().ensureActive()
                 val response = withTimeoutOrNull(20_000L) { synth.synthesize(provider, chunk) }
                 checkNotNull(response).also { check(it.audioData.isNotEmpty()) }
             }
+            currentCoroutineContext().ensureActive()
+            send(part)
         }
-        result.takeIf { it.isNotEmpty() }
     }
+    suspend fun render(text: String): AirClip? = radioAttempt {
+        val parts = mutableListOf<TTSResponse>()
+        produce(text) { parts.add(it) }
+        parts.takeIf { it.isNotEmpty() }
+    }
+    private fun prepare(text: String) = AirPreparation<TTSResponse>(worker) { emit -> produce(text, emit) }
     fun warm(text: String) {
-        if (!disposed && text.isNotBlank() && text !in pending) pending[text] = worker.async { render(text) }
+        if (!disposed && text.isNotBlank()) pending.getOrPut(text) { prepare(text) }
     }
-    fun ready(text: String) = pending[text]?.isCompleted == true
+    fun ready(text: String) = pending[text]?.ready == true
     fun drop(texts: Collection<String>) { texts.forEach { pending.remove(it)?.cancel() } }
     suspend fun play(text: String, cached: AirClip? = null, guard: () -> Boolean, before: () -> Unit): Boolean {
-        val job = if (cached == null) pending.remove(text) else null
-        val clip = try {
-            // Each synthesis chunk has its own deadline; queue time is not a failed chunk.
-            cached ?: (if (job != null) job.await() else render(text))
-        } catch (e: CancellationException) {
-            currentCoroutineContext().ensureActive()
-            null
-        } ?: throw RadioProblem("语音合成失败，点播放重试")
         currentCoroutineContext().ensureActive()
         if (disposed || !guard()) return false
+        val job = if (cached == null) pending.remove(text) ?: prepare(text) else null
         var started = false
         fun startedOnce() {
             if (!started) { started = true; before() }
         }
         return try {
             val units = TextChunker(160).split(text.stripMarkdown().trim())
-            clip.forEachIndexed { i, item ->
-                progress = i.toFloat() / clip.size
+            val total = cached?.size ?: units.size
+            if (total == 0) throw RadioProblem("口播内容为空，点播放重试")
+            for (i in 0 until total) {
+                val item = cached?.get(i) ?: job?.next()
+                    ?: throw RadioProblem(if (i == 0) "首片合成失败，点播放重试" else "后续语音合成失败，点播放重试")
+                currentCoroutineContext().ensureActive()
+                if (disposed || !guard()) return false
+                progress = i.toFloat() / total
                 val cues = RadioSentences.split(units.getOrNull(i)?.text.orEmpty())
                 // Reuse the player's media clock. Never publish a pre-rendered or buffering clip.
                 val completed = coroutineScope {
@@ -166,7 +173,7 @@ internal class RadioVoice(
                                     startedOnce()
                                 }
                                 val portion = if (frame.durationMs > 0L) (frame.positionMs.toDouble() / frame.durationMs).coerceIn(0.0, 1.0) else 0.0
-                                progress = (i + portion.toFloat()) / clip.size
+                                progress = (i + portion.toFloat()) / total
                                 val count = RadioSentences.visible(cues, portion)
                                 while (emitted < count) onSentence(cues[emitted++])
                             }
@@ -191,8 +198,9 @@ internal class RadioVoice(
             }
             true
         } catch (e: CancellationException) { throw e }
+        catch (e: RadioProblem) { throw e }
         catch (_: Exception) { false }
-        finally { progress = 0f; onSentence("") }
+        finally { job?.cancel(); progress = 0f; onSentence("") }
     }
     fun dispose() {
         if (disposed) return

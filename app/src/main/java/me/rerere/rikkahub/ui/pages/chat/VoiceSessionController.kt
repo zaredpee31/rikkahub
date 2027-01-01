@@ -1,6 +1,8 @@
 package me.rerere.rikkahub.ui.pages.chat
 
+import android.os.SystemClock
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
@@ -30,6 +32,7 @@ internal data class CallControls(
     val started: Long = 0L,
     val muted: Boolean = false,
     val speaker: Boolean = true,
+    val notice: String = "",
 ) {
     fun duration(): String {
         val secs = if (started == 0L) 0L else (android.os.SystemClock.elapsedRealtime() - started) / 1000L
@@ -65,6 +68,14 @@ class VoiceSessionController(
     }
 
     private var live: LocalCall? = null
+    private var interrupt: (() -> Unit)? = null
+    internal fun takeFloor() { interrupt?.invoke() }
+    private val stages = ArrayDeque<String>()
+    @Synchronized internal fun diagnostics() = stages.joinToString("\n")
+    @Synchronized private fun note(stage: String) {
+        if (stages.size >= 10) stages.removeFirst()
+        stages.addLast(stage)
+    }
     private val controls = MutableStateFlow(CallControls())
     internal val buttons = controls.asStateFlow()
 
@@ -79,7 +90,11 @@ class VoiceSessionController(
 
     internal fun toggleSpeaker() {
         val next = !controls.value.speaker
-        if (live?.route(next) == true) controls.update { it.copy(speaker = next) }
+        val call = live ?: return
+        if (!call.route(next)) {
+            controls.update { it.copy(notice = "输出切换失败，请检查耳机连接") }
+            note("输出切换失败")
+        } else controls.update { it.copy(speaker = call.isSpeaker(), notice = "") }
     }
 
     internal fun startLive(
@@ -95,6 +110,18 @@ class VoiceSessionController(
             live = call
             controls.value = CallControls()
             var pending: Job? = null
+            synchronized(this@VoiceSessionController) { stages.clear() }
+            fun stopTurn() {
+                pending?.cancel()
+                call.stopReply()
+                pending = null
+            }
+            interrupt = {
+                stopTurn()
+                controls.update { it.copy(notice = "") }
+                mutableState.value = VoiceSessionState(VoicePhase.Listening)
+                note("手动插话")
+            }
             val capture = launch {
                 try {
                     call.listen { type, text -> events.trySend(type to text) }
@@ -106,14 +133,27 @@ class VoiceSessionController(
             }
             try {
                 for ((type, text) in events) {
-                    if (type == "ready") controls.update { it.copy(started = android.os.SystemClock.elapsedRealtime()) }
                     if (call.muted && (type == "speech" || type == "final")) continue
                     when (type) {
                         "error" -> {
-                            mutableState.value = VoiceSessionState(VoicePhase.Error, error = text)
+                            note(text)
+                            mutableState.value = VoiceSessionState(VoicePhase.Off, error = text)
                             return@launch
                         }
+                        "asr" -> note("识别 ${text.toLongOrNull() ?: 0} ms")
+                        "route" -> {
+                            controls.update { it.copy(speaker = call.isSpeaker()) }
+                            note(if (call.isSpeaker()) "当前输出：免提" else "当前输出：听筒或耳机")
+                        }
+                        "mode" -> note(if (text == "yes") "支持语音插话" else "防回声：点状态栏插话")
+                        "recognition" -> {
+                            note("本地识别失败")
+                            controls.update { it.copy(notice = "没能识别，请再说一句") }
+                            if (pending?.isActive != true) mutableState.value = VoiceSessionState(VoicePhase.Listening)
+                        }
                         "ready" -> {
+                            controls.update { it.copy(started = SystemClock.elapsedRealtime(), speaker = call.isSpeaker()) }
+                            note(if (call.isSpeaker()) "收音正常 · 免提" else "收音正常 · 听筒或耳机")
                             mutableState.value = VoiceSessionState(VoicePhase.Listening)
                         }
                         "silence" -> if (state.value.phase == VoicePhase.Transcribing) {
@@ -123,25 +163,72 @@ class VoiceSessionController(
                             mutableState.value = VoiceSessionState(VoicePhase.Transcribing)
                         }
                         "final" -> {
-                            // Never revoke a response based on volume or VAD alone.
-                            val previous = pending
-                            previous?.cancel()
-                            call.stopReply()
+                            // Only a validated turn (or an explicit tap) cancels the reply.
+                            if (pending?.isActive == true) note("语音插话")
+                            stopTurn()
+                            controls.update { it.copy(notice = "") }
                             mutableState.value = VoiceSessionState(VoicePhase.Waiting)
                             pending = launch response@{
+                                val began = SystemClock.elapsedRealtime()
+                                var heard = false
+                                var failure = "模型未返回可朗读内容"
                                 try {
-                                    val answer = phone.answer(text)
-                                    if (!isActive) return@response
-                                    val speech = answer.stripMarkdown().trim()
-                                    if (speech.isNotEmpty()) {
-                                        call.speak(voice, speech) {
-                                            if (isActive) mutableState.value = VoiceSessionState(VoicePhase.Speaking)
+                                    coroutineScope {
+                                        val pieces = Channel<String>(Channel.UNLIMITED)
+                                        val reader = launch {
+                                            try {
+                                                phone.answer(text) { raw ->
+                                                    val clean = raw.stripMarkdown().trim()
+                                                    if (clean.isNotEmpty()) pieces.trySend(clean)
+                                                }
+                                            } catch (_: Exception) {
+                                                ensureActive()
+                                                failure = "模型请求失败，请检查连接"
+                                            } finally { pieces.close() }
                                         }
-                                        if (isActive) phone.heard(speech)
+                                        try {
+                                            for (line in pieces) {
+                                                ensureActive()
+                                                if (!heard) note("模型首句 ${SystemClock.elapsedRealtime() - began} ms")
+                                                val first = !heard
+                                                val t = SystemClock.elapsedRealtime()
+                                                val owner = coroutineContext[Job]!!
+                                                var output = false
+                                                try {
+                                                    call.speak(voice, line, {
+                                                        output = true
+                                                        if (first && owner.isActive) note("合成首包 ${SystemClock.elapsedRealtime() - t} ms")
+                                                    }) {
+                                                        if (owner.isActive) {
+                                                            scope.launch {
+                                                                if (owner.isActive) {
+                                                                    if (first) note("识别后至播放进度 ${SystemClock.elapsedRealtime() - began} ms")
+                                                                    mutableState.value = VoiceSessionState(VoicePhase.Speaking)
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                } catch (_: Exception) {
+                                                    ensureActive()
+                                                    failure = if (output) "播放中断，请检查音频输出" else "合成失败，请检查音色或网络"
+                                                    break
+                                                }
+                                                ensureActive()
+                                                if (!heard) phone.heard(line) else phone.continueHeard(line)
+                                                heard = true
+                                                if (failure.startsWith("模型未返回")) failure = ""
+                                            }
+                                        } finally { reader.cancel(); pieces.cancel() }
                                     }
-                                    if (isActive) mutableState.value = VoiceSessionState(VoicePhase.Listening)
-                                } catch (e: Exception) {
-                                    if (isActive) events.trySend("error" to "回复中断，请检查当前会话和 MiniMax 语音设置")
+                                } catch (_: Exception) {
+                                    ensureActive()
+                                    failure = "通话回复中断，可继续说话"
+                                } finally {
+                                    if (isActive) {
+                                        if (failure.isNotEmpty()) note(failure + " · ${SystemClock.elapsedRealtime() - began} ms")
+                                        controls.update { it.copy(notice = failure) }
+                                        mutableState.value = VoiceSessionState(VoicePhase.Listening)
+                                    }
                                 }
                             }
                         }
@@ -149,8 +236,9 @@ class VoiceSessionController(
                 }
                 mutableState.value = VoiceSessionState()
             } finally {
+                interrupt = null
                 capture.cancel()
-                pending?.cancel()
+                stopTurn()
                 events.close()
                 live = null
                 phone.finish(controls.value.duration())

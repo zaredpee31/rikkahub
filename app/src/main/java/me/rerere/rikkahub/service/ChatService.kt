@@ -234,7 +234,7 @@ class ChatService(
         }
 
         // Called on the UI scope; suspend points return to that scope before mutating the buffer.
-        suspend fun answer(text: String): String {
+        suspend fun answer(text: String, emit: (String) -> Unit) {
             check(!closed)
             recent.add(UIMessage.user(text))
             val ctx = turn ?: requestFactory.createContext(settingsStore.awaitLoaded(), original).also { turn = it }
@@ -247,24 +247,39 @@ class ChatService(
                 }
             }
             val history = buildList<UIMessage> {
-                addAll(original.currentMessages)
+                addAll(me.rerere.rikkahub.ui.pages.chat.callWindow(original.currentMessages,
+                    { it.role == MessageRole.SYSTEM }, { it.role == MessageRole.USER }))
                 if (digest.isNotBlank()) add(UIMessage.assistant("本次通话前情：$digest"))
                 addAll(recent)
             }
-            val (request, hooks) = requestFactory.createAgent(ctx, history, MutableStateFlow(null))
-            var reply: UIMessage? = null
+            val (request, hooks) = requestFactory.createCallAgent(ctx, history)
+            val clauses = me.rerere.rikkahub.ui.pages.chat.CallClauses()
+            var visible = ""
+            fun publish(done: Boolean) {
+                clauses.drain(visible, done).forEach(emit)
+            }
             runAgent(request, hooks).flowOn(Dispatchers.IO).collect { event ->
                 when (event) {
-                    is AgentEvent.MessageUpdated -> reply = event.message
+                    is AgentEvent.MessageUpdated -> if (event.message.role == MessageRole.ASSISTANT) {
+                        val parts = event.message.parts
+                        visible = parts.filterIsInstance<UIMessagePart.Text>().joinToString("\n") { it.text }
+                        publish(parts.lastOrNull() is UIMessagePart.Tool)
+                    }
                     is AgentEvent.Finished -> check(event.reason !is AgentFinishReason.AwaitingApproval)
                     is AgentEvent.Retrying -> Unit
                 }
             }
-            return me.rerere.rikkahub.companion.CikeTrace.plain(reply?.toText().orEmpty()).trim()
+            publish(true)
         }
 
         fun heard(text: String) {
             if (!closed) recent.add(UIMessage.assistant(text))
+        }
+
+        fun continueHeard(text: String) {
+            if (closed) return
+            val last = recent.lastOrNull()?.takeIf { it.role == MessageRole.ASSISTANT } ?: return heard(text)
+            recent[recent.lastIndex] = UIMessage.assistant(last.toText() + text)
         }
 
         fun finish(duration: String) {

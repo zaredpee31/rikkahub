@@ -65,8 +65,9 @@ internal fun CallCard(
     }
     val status = when {
         phase == VoicePhase.Connecting -> "正在连接…"
-        phase == VoicePhase.Speaking -> "对方正在说话"
-        phase == VoicePhase.Waiting -> "等待回应…"
+        phase == VoicePhase.Speaking -> "对方正在说话 · 点此插话"
+        phase == VoicePhase.Waiting -> "等待回应 · 点此插话"
+        controls.notice.isNotEmpty() -> controls.notice
         controls.muted -> "麦克风已静音"
         phase == VoicePhase.Transcribing -> "你正在说话"
         else -> "正在聆听"
@@ -98,7 +99,10 @@ internal fun CallCard(
                         CallFaces(settings, assistant, phase, compact)
                     }
                     Text(duration, fontSize = if (compact) 18.sp else 28.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Medium)
-                    Text(status, color = Color(0xFF717178), fontSize = 13.sp, maxLines = 1)
+                    Text(status, modifier = Modifier.clickable(
+                        enabled = phase == VoicePhase.Speaking || phase == VoicePhase.Waiting,
+                        onClick = voice::takeFloor,
+                    ), color = Color(0xFF717178), fontSize = 13.sp, maxLines = 1)
                     Spacer(Modifier.height(if (compact) 6.dp else 34.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                         CallButton(if (controls.muted) "取消静音" else "静音", controls.muted, voice::mute) {

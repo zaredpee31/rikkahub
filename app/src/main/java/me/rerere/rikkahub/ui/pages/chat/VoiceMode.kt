@@ -64,7 +64,15 @@ fun rememberVoiceModeStarter(vm: ChatVM, settings: Settings): () -> Unit {
         else -> null
     }
 
-    if (setup) {
+    androidx.compose.runtime.LaunchedEffect(state.error) {
+        state.error?.let { toaster.show(message = it) }
+    }
+    var showStages by remember { mutableStateOf(false) }
+    if (setup && showStages) {
+        AlertDialog(onDismissRequest = { showStages = false }, title = { Text("最近一次通话 · 本机自检") },
+            text = { Text(voice.diagnostics().ifBlank { "暂无通话诊断记录" }) },
+            confirmButton = { TextButton(onClick = { showStages = false }) { Text("返回") } })
+    } else if (setup) {
         AlertDialog(
             onDismissRequest = { setup = false },
             title = { Text("打电话") },
@@ -76,6 +84,10 @@ fun rememberVoiceModeStarter(vm: ChatVM, settings: Settings): () -> Unit {
                         reason != null -> toaster.show(message = reason)
                         selected == null || selected.apiKey.isBlank() || selected.voiceId.isBlank() ->
                             toaster.show(message = "请先在语音设置里选好 MiniMax 和音色")
+                        selected.model.isBlank() || runCatching {
+                            val uri = android.net.Uri.parse(selected.baseUrl)
+                            uri.scheme != "https" || uri.host.isNullOrBlank()
+                        }.getOrDefault(true) -> toaster.show(message = "请检查 MiniMax 模型与 HTTPS 地址")
                         !permission.allRequiredPermissionsGranted -> permission.requestPermissions()
                         lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) -> {
                             setup = false
@@ -86,7 +98,12 @@ fun rememberVoiceModeStarter(vm: ChatVM, settings: Settings): () -> Unit {
                     }
                 }) { Text("拨打") }
             },
-            dismissButton = { TextButton(onClick = { setup = false }) { Text("取消") } },
+            dismissButton = {
+                androidx.compose.foundation.layout.Row {
+                    TextButton(onClick = { showStages = true }) { Text("自检") }
+                    TextButton(onClick = { setup = false }) { Text("取消") }
+                }
+            },
         )
     }
 
