@@ -85,10 +85,15 @@ internal class MurmurTalk(
                                 } catch (e: Exception) {
                                     ensureActive()
                                     if (kind == "render") lines.remove(value)
-                                    problem = (e as? RadioProblem)?.message ?: when (kind) {
-                                        "plan" -> "节目提纲请求失败，点播放重试"
-                                        "script" -> "口播稿请求失败，点播放重试"
-                                        else -> "语音合成失败，点播放重试"
+                                    val phase = when (kind) {
+                                        "plan" -> "节目提纲"
+                                        "script" -> "口播稿"
+                                        else -> "语音合成"
+                                    }
+                                    problem = when (e) {
+                                        is RadioRequestFailure -> "$phase · ${e.category} · ${e.seconds}秒"
+                                        is RadioProblem -> e.message
+                                        else -> "$phase · 本地准备失败"
                                     }
                                     "null"
                                 }

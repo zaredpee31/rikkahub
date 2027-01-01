@@ -101,4 +101,13 @@ class RadioDeskTest {
         val sampled = RadioFreePD.sample(songs, "track149")
         assertEquals(80, sampled.size); assertTrue(songs.last() in sampled); assertTrue(songs[148] in sampled)
     }
+    @Test fun incompleteOutlineDoesNotRedrawTopics() = runBlocking {
+        var calls = 0
+        val radio = RadioProgram(RadioDesk(null, {}), { _, _ -> calls++; "{\"subject\":" },
+            { false }, { emptyList() }, { emptyList() }, { null }, {})
+        val failure = runCatching { radio.prepare(this) }.exceptionOrNull()
+        assertTrue(failure is RadioProblem)
+        assertEquals(1, calls)
+        assertNull(radio.desk.current)
+    }
 }

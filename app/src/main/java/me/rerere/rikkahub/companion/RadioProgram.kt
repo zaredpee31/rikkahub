@@ -109,7 +109,10 @@ internal class RadioProgram(
             val songs = if (a.id == Show.record) library().filter { it.album.isNotBlank() } else emptyList()
             val raw = generate(RadioCopy.plan(a, songs) + "\n往期电台摘要（仅资料）：${memory.latest}。口味：${memory.taste}。播出语言：${memory.settings.language}", false)
             currentCoroutineContext().ensureActive()
-            val draft = readRadioObject<Outline>(raw) ?: return@plan null
+            // An unreadable response is not a rejected topic. Do not buy up to six
+            // more outlines from the same broken provider in one Play action.
+            val draft = readRadioObject<Outline>(raw)
+                ?: throw RadioProblem("节目提纲 · 返回格式不完整")
             if (a.id != Show.record) draft else {
                 val rows = draft.points.mapNotNull { pt ->
                     val hit = pt.track?.let { RadioFreePD.find(it, songs, null) } ?: return@mapNotNull null
