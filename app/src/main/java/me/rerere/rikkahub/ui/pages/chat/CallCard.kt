@@ -52,24 +52,29 @@ internal fun CallCard(
     settings: Settings,
     assistant: Assistant,
     voice: VoiceSessionController,
+    host: AcCallHost,
     phase: VoicePhase,
     fold: () -> Unit,
 ) {
-    val controls by voice.buttons.collectAsStateWithLifecycle()
+    val state by voice.state.collectAsStateWithLifecycle()
+    val started by host.started.collectAsStateWithLifecycle()
+    val output by host.route.collectAsStateWithLifecycle()
+    val speaker = output.legacySpeakerOn ?: (output.activeOutput?.kind == me.rerere.rikkahub.service.VoiceCallAudioDeviceKind.SPEAKER)
     var duration by remember { mutableStateOf("00:00") }
-    LaunchedEffect(controls.started) {
-        while (controls.started != 0L) {
-            duration = controls.duration()
+    LaunchedEffect(started) {
+        while (started != 0L) {
+            duration = host.duration()
             delay(1000L)
         }
     }
     val status = when {
         phase == VoicePhase.Connecting -> "正在连接…"
-        phase == VoicePhase.Speaking -> "对方正在说话 · 点此插话"
-        phase == VoicePhase.Waiting -> "等待回应 · 点此插话"
-        controls.notice.isNotEmpty() -> controls.notice
-        controls.muted -> "麦克风已静音"
-        phase == VoicePhase.Transcribing -> "你正在说话"
+        phase == VoicePhase.Speaking -> "对方正在说话"
+        state.recoveryNotice != null -> state.recoveryNotice.orEmpty()
+        state.humanTurnInProgress -> "你正在说话"
+        state.pendingReplies > 0 -> "等待回应…"
+        !state.microphoneEnabled -> "麦克风已静音"
+        phase == VoicePhase.Transcribing -> "正在识别…"
         else -> "正在聆听"
     }
     Dialog(onDismissRequest = fold, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -99,16 +104,13 @@ internal fun CallCard(
                         CallFaces(settings, assistant, phase, compact)
                     }
                     Text(duration, fontSize = if (compact) 18.sp else 28.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Medium)
-                    Text(status, modifier = Modifier.clickable(
-                        enabled = phase == VoicePhase.Speaking || phase == VoicePhase.Waiting,
-                        onClick = voice::takeFloor,
-                    ), color = Color(0xFF717178), fontSize = 13.sp, maxLines = 1)
+                    Text(status, color = Color(0xFF717178), fontSize = 13.sp, maxLines = 1)
                     Spacer(Modifier.height(if (compact) 6.dp else 34.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        CallButton(if (controls.muted) "取消静音" else "静音", controls.muted, voice::mute) {
+                        CallButton(if (!state.microphoneEnabled) "取消静音" else "静音", !state.microphoneEnabled, { voice.setMicrophoneEnabled(!state.microphoneEnabled) }) {
                             Icon(HugeIcons.Mic01, contentDescription = null, tint = it)
                         }
-                        CallButton("挂断", true, voice::stop, hangUp = true) { tint ->
+                        CallButton("挂断", true, host::stop, hangUp = true) { tint ->
                             Canvas(Modifier.size(28.dp)) {
                                 val w = size.width
                                 val receiver = Path().apply {
@@ -123,7 +125,7 @@ internal fun CallCard(
                                 drawPath(receiver, tint)
                             }
                         }
-                        CallButton(if (controls.speaker) "免提开" else "免提关", controls.speaker, voice::toggleSpeaker) {
+                        CallButton(if (speaker) "免提开" else "免提关", speaker, host::toggleSpeaker) {
                             Icon(HugeIcons.VolumeHigh, contentDescription = null, tint = it)
                         }
                     }

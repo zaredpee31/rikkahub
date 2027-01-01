@@ -1,6 +1,11 @@
-# AC live voice and radio · 2027-01-01
-Adapted for local SenseVoice, MiniMax, ephemeral call turns and Android playback.
-Orbis by AZHi-xinxin (AGPL-3.0, see LICENSE): https://github.com/AZHi-xinxin/Orbis/tree/2700785035fc6b21e1e119e052aefb6036fd5104 — VoiceSessionController, VoiceStreamingSentenceChunker, AndroidVoiceCallAudioRouting, FastVoiceCallPolicy and OrbisVoiceCallPreflight.
+# AC · Orbis live calls · 2027-01-01
+
+Upstream: AZHi-xinxin and Orbis contributors, https://github.com/AZHi-xinxin/Orbis/tree/2700785035fc6b21e1e119e052aefb6036fd5104 (AGPL-3.0, LICENSE).
+
+AC changes: replace LocalCall and startLive. Import VoiceSessionController, VoiceRecoveryPolicy, AndroidVoiceCallAudioRouting, VoiceCallAudioRouting, VoiceCallCleanup, ASR and tests. Use upstream tts/controller in a dedicated orbis namespace so regular chat and radio playback are not changed. Shared PlaybackState adds nextSpeed; ASRState retains AC recordingPath. Adapt BatchVoiceASRController to local PCM recognition with native AEC. Import VoiceStreamingSentenceChunker (live messages only, no Orbis private-room/recall metadata), pre-call projection from FastVoiceCallPolicy, spoken text function from VoiceMode and call preflight for AC account models, local recognition and selected MiniMax. AcCallHost wires call lifetime, audio focus, streams and app-specific transient PhoneCall/summary in place of upstream persistent call records and foreground service. Tests omit unsupported remote provider and call archive cases, use local HttpException signature. No upstream memory replacement.
+
+Radio attribution retained for prior work, not a new port:
+
 Murmur by wine-fall (MIT): https://github.com/wine-fall/murmur/blob/22d1df724748eefa380d3853d1240e226ff91952/src/director/director.ts — adapted beat scheduling, independent rendering and cancellation for the AC player.
 
 MIT License

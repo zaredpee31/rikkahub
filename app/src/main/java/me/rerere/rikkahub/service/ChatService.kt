@@ -25,6 +25,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
+import me.rerere.rikkahub.data.orbis.voice.VoiceStreamingSentenceChunker
+import me.rerere.rikkahub.data.orbis.voice.VoiceStreamingReplyChannel
+import me.rerere.rikkahub.data.orbis.voice.projectFastVoiceCallContext
 import me.rerere.ai.agent.AgentEvent
 import me.rerere.ai.agent.AgentFinishReason
 import me.rerere.ai.agent.RetryAttempt
@@ -234,7 +237,7 @@ class ChatService(
         }
 
         // Called on the UI scope; suspend points return to that scope before mutating the buffer.
-        suspend fun answer(text: String, emit: (String) -> Unit) {
+        suspend fun answer(text: String, stream: VoiceStreamingReplyChannel): String {
             check(!closed)
             recent.add(UIMessage.user(text))
             val ctx = turn ?: requestFactory.createContext(settingsStore.awaitLoaded(), original).also { turn = it }
@@ -247,39 +250,35 @@ class ChatService(
                 }
             }
             val history = buildList<UIMessage> {
-                addAll(me.rerere.rikkahub.ui.pages.chat.callWindow(original.currentMessages,
-                    { it.role == MessageRole.SYSTEM }, { it.role == MessageRole.USER }))
+                addAll(projectFastVoiceCallContext(original.currentMessages))
                 if (digest.isNotBlank()) add(UIMessage.assistant("本次通话前情：$digest"))
                 addAll(recent)
             }
-            val (request, hooks) = requestFactory.createCallAgent(ctx, history)
-            val clauses = me.rerere.rikkahub.ui.pages.chat.CallClauses()
-            var visible = ""
-            fun publish(done: Boolean) {
-                clauses.drain(visible, done).forEach(emit)
-            }
-            runAgent(request, hooks).flowOn(Dispatchers.IO).collect { event ->
+            val (request, hooks) = requestFactory.createAgent(ctx, history, MutableStateFlow(null))
+            val display = settingsStore.awaitLoaded().displaySetting
+            val chunker = VoiceStreamingSentenceChunker(display.ttsOnlyReadQuoted, display.ttsOnlyReadOutsideBrackets)
+            var snapshot = emptyList<UIMessage>()
+            runAgent(request.copy(stream = true), hooks).flowOn(Dispatchers.IO).collect { event ->
                 when (event) {
                     is AgentEvent.MessageUpdated -> if (event.message.role == MessageRole.ASSISTANT) {
-                        val parts = event.message.parts
-                        visible = parts.filterIsInstance<UIMessagePart.Text>().joinToString("\n") { it.text }
-                        publish(parts.lastOrNull() is UIMessagePart.Tool)
+                        // AC-only: exclude private trace/think blocks before the Orbis public speech channel.
+                        val parts = event.message.parts.map { part ->
+                            if (part is UIMessagePart.Text) part.copy(text = me.rerere.rikkahub.companion.CikeTrace.plain(part.text).substringBefore('<')) else part
+                        }
+                        val message = event.message.copy(parts = parts)
+                        snapshot = listOf(message)
+                        stream.updateLiveText(message.toText())
+                        for (line in chunker.onMessages(snapshot)) stream.emitSentence(line)
                     }
                     is AgentEvent.Finished -> check(event.reason !is AgentFinishReason.AwaitingApproval)
                     is AgentEvent.Retrying -> Unit
                 }
             }
-            publish(true)
-        }
-
-        fun heard(text: String) {
-            if (!closed) recent.add(UIMessage.assistant(text))
-        }
-
-        fun continueHeard(text: String) {
-            if (closed) return
-            val last = recent.lastOrNull()?.takeIf { it.role == MessageRole.ASSISTANT } ?: return heard(text)
-            recent[recent.lastIndex] = UIMessage.assistant(last.toText() + text)
+            val full = snapshot.lastOrNull()?.toText().orEmpty().trim()
+            for (line in chunker.finish(snapshot, full)) stream.emitSentence(line)
+            stream.finish()
+            if (!closed && full.isNotEmpty()) recent.add(UIMessage.assistant(full))
+            return full
         }
 
         fun finish(duration: String) {

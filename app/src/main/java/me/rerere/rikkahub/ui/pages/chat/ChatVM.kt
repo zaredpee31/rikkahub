@@ -103,8 +103,10 @@ class ChatVM(
         context.writeStringPreference("lastConversationId", _conversationId.toString())
     }
 
+    internal val callHost = AcCallHost(context, viewModelScope, voiceSession)
+
     override fun onCleared() {
-        voiceSession.stop()
+        callHost.stop()
         super.onCleared()
         // 移除对话引用
         chatService.removeConversationReference(_conversationId)

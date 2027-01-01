@@ -502,7 +502,7 @@ private fun ChatPageContent(
                 ChatInput(
                     onStartVoiceMode = onStartVoiceMode,
                     voiceState = voiceState,
-                    onStopVoiceMode = vm.voiceSession::stop,
+                    onStopVoiceMode = vm.callHost::stop,
                     state = inputState,
                     messageQueue = messageQueue,
                     onRemoveQueuedMessage = vm::removeQueuedMessage,

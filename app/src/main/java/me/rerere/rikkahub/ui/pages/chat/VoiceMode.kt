@@ -1,5 +1,8 @@
 package me.rerere.rikkahub.ui.pages.chat
 
+import org.koin.compose.koinInject
+import me.rerere.tts.provider.TTSManager
+import me.rerere.rikkahub.service.OrbisVoiceCallPreflight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -37,20 +40,23 @@ fun rememberVoiceModeStarter(vm: ChatVM, settings: Settings): () -> Unit {
     val permission = rememberPermissionState(PermissionRecordAudio)
     PermissionManager(permission)
     val voice = vm.voiceSession
+    val host = vm.callHost
+    val manager = koinInject<TTSManager>()
+    val diagnostic by host.diagnostic.collectAsStateWithLifecycle()
     val selected = settings.getSelectedTTSProvider() as? TTSProviderSetting.MiniMax
     val state by voice.state.collectAsStateWithLifecycle()
     var folded by remember(vm) { mutableStateOf(false) }
     var setup by remember(vm) { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    DisposableEffect(voice, lifecycleOwner) {
+    DisposableEffect(host, lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) voice.stop()
+            if (event == Lifecycle.Event.ON_STOP) host.stop()
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            voice.stop()
+            host.stop()
         }
     }
 
@@ -64,53 +70,38 @@ fun rememberVoiceModeStarter(vm: ChatVM, settings: Settings): () -> Unit {
         else -> null
     }
 
-    androidx.compose.runtime.LaunchedEffect(state.error) {
-        state.error?.let { toaster.show(message = it) }
-    }
-    var showStages by remember { mutableStateOf(false) }
-    if (setup && showStages) {
-        AlertDialog(onDismissRequest = { showStages = false }, title = { Text("最近一次通话 · 本机自检") },
-            text = { Text(voice.diagnostics().ifBlank { "暂无通话诊断记录" }) },
-            confirmButton = { TextButton(onClick = { showStages = false }) { Text("返回") } })
-    } else if (setup) {
+    val preflight = if (setup) OrbisVoiceCallPreflight.firstFailure(settings, vm.assistant.value) else null
+    if (setup) {
         AlertDialog(
             onDismissRequest = { setup = false },
             title = { Text("打电话") },
-            text = { Text("手机本地识别，沿用当前会话和 MiniMax 音色。聊天里只留通话摘要，长通话和挂断时会用当前模型总结。切到后台会结束通话。") },
+            text = { Text("手机本地识别，沿用当前会话和 MiniMax 音色。聊天里只留通话摘要，长通话和挂断时会用当前模型总结。切到后台会结束通话。" + listOfNotNull(preflight?.explanation, diagnostic).joinToString( "\n", prefix = "\n")) },
             confirmButton = {
                 TextButton(onClick = {
                     val reason = blocked()
                     when {
+                        preflight != null -> toaster.show(message = preflight.explanation)
                         reason != null -> toaster.show(message = reason)
-                        selected == null || selected.apiKey.isBlank() || selected.voiceId.isBlank() ->
+                        selected == null || selected.apiKey.isBlank() || selected.voiceId.isBlank() || !selected.baseUrl.startsWith("https://") ->
                             toaster.show(message = "请先在语音设置里选好 MiniMax 和音色")
-                        selected.model.isBlank() || runCatching {
-                            val uri = android.net.Uri.parse(selected.baseUrl)
-                            uri.scheme != "https" || uri.host.isNullOrBlank()
-                        }.getOrDefault(true) -> toaster.show(message = "请检查 MiniMax 模型与 HTTPS 地址")
                         !permission.allRequiredPermissionsGranted -> permission.requestPermissions()
                         lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) -> {
                             setup = false
                             tts.stop()
                             folded = false
-                            voice.startLive(context, selected, vm.newPhoneCall())
+                            host.start(vm.newPhoneCall(), manager, selected, settings)
                         }
                     }
                 }) { Text("拨打") }
             },
-            dismissButton = {
-                androidx.compose.foundation.layout.Row {
-                    TextButton(onClick = { showStages = true }) { Text("自检") }
-                    TextButton(onClick = { setup = false }) { Text("取消") }
-                }
-            },
+            dismissButton = { TextButton(onClick = { setup = false }) { Text("取消") } },
         )
     }
 
     if (state.isActive) {
         if (!folded) {
             val assistant by vm.assistant.collectAsStateWithLifecycle()
-            CallCard(settings, assistant, voice, state.phase) { folded = true }
+            CallCard(settings, assistant, voice, host, state.phase) { folded = true }
         }
         val view = LocalView.current
         DisposableEffect(view) {

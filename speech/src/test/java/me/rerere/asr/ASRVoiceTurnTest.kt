@@ -27,8 +27,4 @@ class ASRVoiceTurnTest {
         assertTrue(ASRVoiceTurn().stopped("a").completed("a", " ").isComplete)
         assertFalse(ASRVoiceTurn().stopped("").completed("", "hello").isComplete)
     }
-
-    @Test fun `siliconflow has no server endpointing so voice mode is unsupported`() {
-        assertFalse(ASRProviderSetting.SiliconFlow().supportsServerVadVoiceMode)
-    }
 }

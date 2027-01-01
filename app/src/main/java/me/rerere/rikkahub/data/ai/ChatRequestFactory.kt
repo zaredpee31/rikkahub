@@ -140,18 +140,10 @@ class ChatRequestFactory(
      * 本轮交给 runAgent 的请求和钩子。[messages] 的最后一条是助手消息时从它继续，否则新建一条助手消息。
      * [processingStatus] 用来显示输入转换的进度。
      */
-    fun createCallAgent(turn: ChatTurnContext, messages: List<UIMessage>) =
-        agentFor(turn, messages, MutableStateFlow(null), liveCall = true)
-
     fun createAgent(
         turn: ChatTurnContext,
         messages: List<UIMessage>,
         processingStatus: MutableStateFlow<String?>,
-    ): Pair<AgentRequest, AgentHooks> =
-        agentFor(turn, messages, processingStatus, liveCall = false)
-
-    private fun agentFor(
-        turn: ChatTurnContext, messages: List<UIMessage>, processingStatus: MutableStateFlow<String?>, liveCall: Boolean,
     ): Pair<AgentRequest, AgentHooks> {
         val request = AgentRequest(
             provider = usageRecorder.wrap(
@@ -161,7 +153,7 @@ class ChatRequestFactory(
             providerSetting = turn.providerSetting,
             messages = messages,
             tools = turn.tools,
-            stream = liveCall || turn.assistant.streamOutput,
+            stream = turn.assistant.streamOutput,
             retry = turn.settings.retryPolicy(),
         )
         val hooks = object : AgentHooks {
@@ -175,7 +167,7 @@ class ChatRequestFactory(
                 val current = messages.lastOrNull()?.takeIf { it.role == MessageRole.ASSISTANT }
                 val history = if (current != null) messages.dropLast(1) else messages
                 val built = base?.takeIf { baseSize == history.size }
-                    ?: buildStep(turn, history, processingStatus, liveCall).also {
+                    ?: buildStep(turn, history, processingStatus).also {
                         base = it
                         baseSize = history.size
                     }
@@ -260,7 +252,6 @@ class ChatRequestFactory(
         turn: ChatTurnContext,
         messages: List<UIMessage>,
         processingStatus: MutableStateFlow<String?> = MutableStateFlow(null),
-        liveCall: Boolean = false,
     ): StepRequest {
         val assistant = turn.assistant
         val requestMessages = buildList {
@@ -275,18 +266,13 @@ class ChatRequestFactory(
                     append(effectiveSystemPrompt)
                 }
 
-                if (liveCall) {
+                // 骰子、语音、表情包的写法
+                if (isNotEmpty()) appendLine()
+                append(CHAT_SPECIAL_FORMAT_PROMPT)
+                ImageStickers.names(context).takeIf { it.isNotEmpty() }?.let { names ->
                     appendLine()
-                    append("正在实时通话。直接用自然口语接话，通常一两句就停下来听对方说。需要查询时先简短回应再查。不要输出标签、动作描写或表情指令。")
-                } else {
-                    // 骰子、语音、表情包的写法
-                    if (isNotEmpty()) appendLine()
-                    append(CHAT_SPECIAL_FORMAT_PROMPT)
-                    ImageStickers.names(context).takeIf { it.isNotEmpty() }?.let { names ->
-                        appendLine()
-                        append("[表情:名字] 是表情图。你也能发：单独一行写 [表情:名字]，名字从下面挑，一字不差，不用每条都发。可用名字：")
-                        append(names.joinToString("、"))
-                    }
+                    append("[表情:名字] 是表情图。你也能发：单独一行写 [表情:名字]，名字从下面挑，一字不差，不用每条都发。可用名字：")
+                    append(names.joinToString("、"))
                 }
 
                 // 记忆
@@ -326,9 +312,7 @@ class ChatRequestFactory(
             tools = turn.tools,
             // 开口前先想一段：不强制关原生思考（5.5 不接受 OFF），保留助手设的档位；
             // 原生思考出来后 ThinkTagTransformer 照样认开头的 <think>
-            reasoningLevel = if (liveCall && assistant.reasoningLevel in setOf(ReasoningLevel.MEDIUM, ReasoningLevel.HIGH, ReasoningLevel.XHIGH, ReasoningLevel.MAX)) {
-                ReasoningLevel.LOW
-            } else assistant.reasoningLevel,
+            reasoningLevel = assistant.reasoningLevel,
             customHeaders = buildList {
                 addAll(assistant.customHeaders)
                 addAll(turn.model.customHeaders)
