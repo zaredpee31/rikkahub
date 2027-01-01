@@ -272,6 +272,7 @@ internal fun DrawScope.drawMusiLabel(
 private fun DrawScope.patch(
     bitmap: ImageBitmap, sx: Int, sy: Int, w: Int, h: Int,
     x: Int, y: Int, dw: Int = w, dh: Int = h, tint: ColorFilter? = null,
+    quality: FilterQuality = FilterQuality.Low,
 ) {
     val scaleX = size.width / 1168f
     val scaleY = size.height / 287f
@@ -281,7 +282,7 @@ private fun DrawScope.patch(
         image = bitmap, srcOffset = IntOffset(sx, sy), srcSize = IntSize(w, h),
         dstOffset = IntOffset(left, top),
         dstSize = IntSize(((x + dw) * scaleX).roundToInt() - left, ((y + dh) * scaleY).roundToInt() - top),
-        colorFilter = tint, filterQuality = FilterQuality.Low,
+        colorFilter = tint, filterQuality = quality,
     )
 }
 
@@ -358,7 +359,14 @@ internal fun MusiRoomMotion(part: Int, busy: Boolean, listening: Boolean, paused
             val tile = track.frames[n]
             val sx = tile % track.columns * (track.width + 2) + 1
             val sy = track.firstRow + tile / track.columns * (track.height + 2) + 1
-            patch(atlas, sx, sy, track.width, track.height, track.x, track.y, track.destWidth, track.destHeight)
+            // Compact pixel tiles are magnified ~7x. Linear filtering bleeds the
+            // black atlas gutters into the image. Keep original 1:1 tracks unchanged.
+            val pixelArt = track.destWidth > track.width || track.destHeight > track.height
+            patch(
+                atlas, sx, sy, track.width, track.height, track.x, track.y,
+                track.destWidth, track.destHeight,
+                quality = if (pixelArt) FilterQuality.None else FilterQuality.Low,
+            )
         }
         val x = room.captionX
         val y = room.captionY
