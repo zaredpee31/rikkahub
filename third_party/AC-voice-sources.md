@@ -4,7 +4,11 @@ Upstream: AZHi-xinxin and Orbis contributors, https://github.com/AZHi-xinxin/Orb
 
 AC changes: replace LocalCall and startLive. Import VoiceSessionController, VoiceRecoveryPolicy, AndroidVoiceCallAudioRouting, VoiceCallAudioRouting, VoiceCallCleanup, ASR and tests. Use upstream tts/controller in a dedicated orbis namespace so regular chat and radio playback are not changed. Shared PlaybackState adds nextSpeed; ASRState retains AC recordingPath. Adapt BatchVoiceASRController to local PCM recognition with native AEC. Import VoiceStreamingSentenceChunker (live messages only, no Orbis private-room/recall metadata), pre-call projection from FastVoiceCallPolicy, spoken text function from VoiceMode and call preflight for AC account models, local recognition and selected MiniMax. AcCallHost wires call lifetime, audio focus, streams and app-specific transient PhoneCall/summary in place of upstream persistent call records and foreground service. Tests omit unsupported remote provider and call archive cases, use local HttpException signature. No upstream memory replacement.
 
-Radio attribution retained for prior work, not a new port:
+## Radio · 2027-01-01
+
+`app/src/main/assets/murmur/director.js` is generated directly from pinned director.ts via `node tools/murmur/extract.mjs <director.ts>` (Node 22.23.5). The extractor verifies the source, selects 12 Director methods and their promise/beat helpers, and erases TS types. `node tools/murmur/check.mjs` exercises these bundled methods and the adapter, adapting cases from test/director-stock.test.ts and test/director-programs.test.ts. Full MIT notice also packaged in assets/murmur-license.txt.
+
+Android uses the existing QuickJS dependency. android.js and MurmurTalk.kt replace desktop host, Node and IPC with numeric handles to local Kotlin jobs. AC keeps its persisted desk, model and audio providers, separate song/bed settings and playback boundary controls. No Node process, downloads of JS at runtime, shell or network APIs in the JS runtime. Confirm airing on Android player progress. A failed paid clip is not automatically purchased again. This is the spoken-program scheduling portion, not the entire desktop app.
 
 Murmur by wine-fall (MIT): https://github.com/wine-fall/murmur/blob/22d1df724748eefa380d3853d1240e226ff91952/src/director/director.ts — adapted beat scheduling, independent rendering and cancellation for the AC player.
 

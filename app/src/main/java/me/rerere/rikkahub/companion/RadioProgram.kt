@@ -35,11 +35,10 @@ internal class RadioProgram(
     fun present() { lastInput = System.currentTimeMillis(); absent = false }
     fun bind(prepare: (String) -> Unit, discard: (Collection<String>) -> Unit, preload: (Tune) -> Unit) {
         warm = prepare; drop = discard; fetch = preload
-        buffer.forEach { warm(it.text) }
         queue.forEach { fetch(it); intros[it.key]?.let(warm) }
     }
-    fun peek() = buffer.firstOrNull()
-    fun preparing() = refill.busy || picking?.isActive == true
+    fun progress(): String = if (said == 0) "null" else "{index:${desk.current?.next ?: 0},aired:$said}"
+    var onSwitch: (() -> Unit)? = null
     fun takeOpening() = if ((away || pickedFor == null) && !explicit) queue.removeFirstOrNull() else null
     fun listenerRequest() = explicit
     fun setMusic(enabled: Boolean) {
@@ -64,13 +63,11 @@ internal class RadioProgram(
     private var web = false
     private var prepared: Airing? = null
     private var request: Pair<Show, String?>? = null
-    private val buffer = ArrayDeque<Line>()
     private val queue = ArrayDeque<Tune>()
     private var explicit = false
     private var pinned = false
     private var generation = 0
     private var musicVersion = 0
-    private val refill = RadioRefill(::fill)
     private var planning: Deferred<Unit>? = null
     private var picking: Deferred<Unit>? = null
     private var liveTune: Tune? = null
@@ -134,14 +131,11 @@ internal class RadioProgram(
         desk.install(next)
         return next
     }
-    private suspend fun fill(scope: CoroutineScope, stage: (RadioStage) -> Unit) {
-        if (buffer.isNotEmpty() || boundary) return
-        stage(if (desk.current == null) RadioStage.OUTLINE else RadioStage.SCRIPT)
+    suspend fun prepare(scope: CoroutineScope): Airing {
         web = memory.settings.rwt && canSearch()
         refresh(scope)
         val version = generation
         val run = active()
-        stage(RadioStage.SCRIPT)
         if (run.next >= run.plan.points.size - 2 && prepared == null && planning?.isActive != true) {
             planning = scope.async {
                 val plan = radioAttempt { make(null) }
@@ -154,31 +148,21 @@ internal class RadioProgram(
             if (track != pickedFor) { clearMusic(); pickedFor = track }
             if (memory.settings.music && track != null) prime(scope, liveTune)
         }
+        return run
+    }
+    suspend fun draft(limit: Int): List<Line> {
+        val run = checkNotNull(desk.current)
         val anchor = if (memory.settings.anchors && !run.opened && run.next == 0) OnAirPolicy.anchor(LocalDateTime.now())?.takeUnless { it == lastAnchor() } else null
         val prompt = RadioCopy.point(run, said, desk.resumed, returning, afterSong, anchor, transcript()) + "\n播出语言：${memory.settings.language}。互动状态：$activity，时段：${OnAirPolicy.scene(LocalDateTime.now().hour)}。"
-        val limit = (run.id.beats.last - said).coerceAtLeast(1)
-        for (attempt in 1..2) {
-            val parts = readRadioObject<Parts>(generate(prompt, false))?.beats.orEmpty()
-                .map { it.text.trim() }.filter { it.isNotEmpty() }.distinct().take(limit)
-            currentCoroutineContext().ensureActive()
-            if (version != generation) return
-            if (parts.isEmpty()) continue
-            parts.forEachIndexed { i, text -> buffer.addLast(Line(text, anchor.takeIf { i == 0 }, run.next, i == parts.lastIndex)) }
-            buffer.forEach { warm(it.text) }
-            returning = false; afterSong = ""
-            return
-        }
-        throw RadioProblem("口播稿格式无效，点播放重试")
-    }
-    suspend fun next(
-        scope: CoroutineScope, state: (String) -> Unit = {}, bridge: (suspend () -> Unit)? = null
-    ): Line {
-        if (buffer.isEmpty()) refill.await(scope, state, bridge)
-        return buffer.firstOrNull() ?: throw RadioProblem("口播稿为空，点播放重试")
+        val parts = readRadioObject<Parts>(generate(prompt, false))?.beats.orEmpty()
+            .map { it.text.trim() }.filter { it.isNotEmpty() }.distinct().take(limit)
+        currentCoroutineContext().ensureActive()
+        if (parts.isEmpty()) throw RadioProblem("口播稿格式无效，点播放重试")
+        returning = false; afterSong = ""
+        return parts.mapIndexed { i, text -> Line(text, anchor.takeIf { i == 0 }, run.next, i == parts.lastIndex) }
     }
     fun aired(line: Line) {
-        if (buffer.firstOrNull() !== line) return
-        buffer.removeFirst()
+        check(desk.current?.next == line.index)
         heard("主持", line.text)
         if (line.index == 0 && desk.current?.opened == false) {
             desk.current?.let { memory.note("${LocalDate.now()} ${it.id.title} ${it.plan.subject}：${it.plan.angle}") }
@@ -191,14 +175,12 @@ internal class RadioProgram(
             boundary = true; said = 0
         }
     }
-    fun crossed(scope: CoroutineScope, song: String) {
+    fun crossed(song: String) {
         boundary = false
         afterSong = song
-        if (!away && buffer.isEmpty()) refill.start(scope)
     }
     fun interrupt() {
-        refill.cancel()
-        present(); drop(buffer.map { it.text }); buffer.clear(); returning = true; afterSong = ""
+        present(); returning = true; afterSong = ""
     }
     suspend fun reply(line: String, live: Tune?): Direction {
         web = memory.settings.rwt && canSearch()
@@ -242,8 +224,8 @@ internal class RadioProgram(
         if (result.action == "request_program") {
             val id = Show.entries.find { it.name == requested || it.title == requested }
             if (id != null && desk.eligible(id, web)) {
-                generation++; planning?.cancel(); refill.cancel(); prepared = null
-                desk.install(null); said = 0; boundary = false; returning = false; buffer.clear()
+                generation++; planning?.cancel(); prepared = null
+                desk.install(null); said = 0; boundary = false; returning = false
                 request = id to result.subject.trim().ifBlank { null }
                 clearMusic()
             }
@@ -316,9 +298,9 @@ internal class RadioProgram(
         return queue.removeFirstOrNull()
     }
     fun switched(scope: CoroutineScope, song: Tune) {
-        refill.cancel(); drop(buffer.map { it.text }); buffer.clear()
+        onSwitch?.invoke()
         started(scope, song)
-        crossed(scope, song.label)
+        crossed(song.label)
     }
     suspend fun atBreak(): Tune? {
         val targeted = explicit || pickedFor != null

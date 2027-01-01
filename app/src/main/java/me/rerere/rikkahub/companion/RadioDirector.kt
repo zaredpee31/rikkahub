@@ -481,7 +481,12 @@ internal object RadioDirector {
                 b.stock.load("${provider.id}|$model|$persona|${program.memory.settings.language}")
                 ensureActive()
                 if (!closing) program.bind(output::warm, output::drop) { b.cache.prefetch(host, it) }
-                val air = RadioAir(host, program, b.stock, output, audio,
+                val source = withContext(Dispatchers.IO) {
+                    listOf("director", "android").joinToString("\n") { name ->
+                        b.app.assets.open("murmur/$name.js").bufferedReader().use { it.readText() }
+                    }
+                }
+                val air = RadioAir(source, host, program, b.stock, output, audio,
                     { task -> b.generate(task, false) }, { status ->
                         if (version == token) {
                             title = status

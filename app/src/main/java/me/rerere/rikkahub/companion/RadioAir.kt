@@ -18,17 +18,18 @@ internal class HostClock {
 // Murmur Director: the voice queue, music preparation and planner run independently.
 // Only this loop owns speech. A new interjection cancels its scope including pending synthesis.
 internal class RadioAir(
-    private val host: CoroutineScope, private val program: RadioProgram,
+    private val source: String, private val host: CoroutineScope, private val program: RadioProgram,
     private val stock: RadioStock, private val speech: RadioVoice, private val audio: RadioMix,
     private val generate: suspend (String) -> String, private val state: (String) -> Unit,
     private val spoken: (String?) -> Unit, private val finish: () -> Unit
 ) {
+    private val talk = MurmurTalk(host, program, speech, stock, source, state)
     private val memory get() = program.memory
     private val clock = HostClock()
     private var lastSong: Tune? = null
     private var ride = 0
     private suspend fun say(text: String, status: String, cached: AirClip? = null, guard: () -> Boolean = { true }, onAir: () -> Unit = {}): Boolean {
-        state(if (cached == null && !speech.ready(text)) "正在合成语音…" else status)
+        state(if (cached == null) "正在合成语音…" else status)
         var began = false
         var start = 0L
         try {
@@ -39,7 +40,7 @@ internal class RadioAir(
             }
             host.ensureActive()
             if (ok && began) clock.add(android.os.SystemClock.elapsedRealtime() - start)
-            if (!ok && guard() && cached == null) {
+            if (!ok && guard()) {
                 throw RadioProblem(if (began) "语音播放中断，点播放重试" else "播放器未能启动，点播放重试")
             }
             return ok && began
@@ -61,26 +62,14 @@ internal class RadioAir(
     }
     suspend fun repeatLine(text: String) { say(text, program.label.ifBlank { "重播" }) }
     private suspend fun gap() { delay((memory.settings.gap * 1000).toLong()) }
-    private suspend fun opening() {
-        if (!stock.opening) return
-        state("准备节目…")
-        if (!program.owesSong) program.crossed(host, "")
-        while (!audio.live && !program.owesSong) {
-            val head = program.peek()
-            if (head != null && speech.ready(head.text)) break
-            val held = stock.next() ?: break
-            say(held.text, "开场", held.clip) { program.heard("主持", held.text) }
-            gap()
-        }
-        stock.ready()
-    }
     private suspend fun onMusic() {
         val song = audio.current ?: return
         if (song != lastSong) {
             lastSong = song
             clock.reset()
             ride = if (Random.nextBoolean()) Random.nextInt(8000,12001) else 0
-            program.crossed(host, song.label)
+            program.crossed(song.label)
+            if (!program.away) talk.prefetch()
             val intro = program.intro(song)
             if (!program.away && intro.isNotBlank() && program.markAnnounced(song)) {
                 // A handover invalidates just this intro, not the whole broadcast.
@@ -99,21 +88,21 @@ internal class RadioAir(
         state(song.label)
         if (!program.away && ride > 0 && audio.current == song && audio.remaining() in 1..ride) {
             ride = 0
-            val head = program.peek()
-            if (head != null && speech.ready(head.text)) point(head)
+            talk.next(ride = true)?.let { point(it) }
         }
         delay(120)
     }
-    private suspend fun point(line: RadioProgram.Line) {
-        say(line.text, program.label) {
-            program.aired(line)
-            if (line.last) {
-                // Preload the next point while the current voice is still playing.
-                if (!memory.settings.music || (!program.listenerRequest() && !clock.due(memory.settings.blend))) {
-                    program.crossed(host, "")
-                } else program.prime(host, audio.current)
+    private suspend fun point(clip: MurmurTalk.Clip) {
+        val line = clip.line
+        say(clip.text, if (line == null) "开场" else program.label, clip.audio) {
+            if (line == null) program.heard("主持", clip.text) else program.aired(line)
+            val songDue = line?.last == true && memory.settings.music &&
+                (program.listenerRequest() || clock.due(memory.settings.blend))
+            if (line?.last == true) {
+                if (songDue) program.prime(host, audio.current) else program.crossed("")
             }
-            stock.replenish(host, speech, generate)
+            talk.aired(clip, !songDue)
+            if (line != null) stock.replenish(host, speech, generate)
         }
     }
     private suspend fun songBoundary() {
@@ -126,15 +115,16 @@ internal class RadioAir(
                 if (song != null) program.started(host, song)
             }
         }
-        program.crossed(host, audio.track)
-    }
-    private suspend fun nextLine(): RadioProgram.Line = program.next(host, state) {
-        stock.reserve()?.let { spare ->
-            say(spare.text, "节目间隙", spare.clip) { program.heard("主持", spare.text) }
-        }
+        program.crossed(audio.track)
+        if (!program.away) talk.prefetch()
     }
     suspend fun run() {
-        opening()
+        val reset: () -> Unit = { talk.discard() }
+        program.onSwitch = reset
+        try { talk.run { loop() } }
+        finally { if (program.onSwitch === reset) program.onSwitch = null }
+    }
+    private suspend fun loop() {
         while (currentCoroutineContext().isActive) {
             if (audio.live) { onMusic(); continue }
             if (audio.switching) { delay(100); continue }
@@ -149,7 +139,7 @@ internal class RadioAir(
                 }
                 delay(1000); continue
             }
-            val line = nextLine()
+            val line = talk.next() ?: continue
             point(line)
             gap()
         }

@@ -42,7 +42,7 @@ internal class RadioStock(context: Context, owner: String) {
     }
     fun next() = if (opening) openers.removeFirstOrNull() else null
     fun ready() { opening = false }
-    fun reserve() = openers.removeFirstOrNull()
+    fun available() = if (opening) openers.toList() else emptyList()
     private fun read(name: String, id: String): List<StockLine> = runCatching {
         DataInputStream(File(root, name).inputStream().buffered()).use { data ->
             check(data.readUTF() == id)
@@ -129,7 +129,6 @@ internal class RadioVoice(
     fun warm(text: String) {
         if (!disposed && text.isNotBlank() && text !in pending) pending[text] = worker.async { render(text) }
     }
-    fun ready(text: String) = pending[text]?.isCompleted == true
     fun drop(texts: Collection<String>) { texts.forEach { pending.remove(it)?.cancel() } }
     suspend fun play(text: String, cached: AirClip? = null, guard: () -> Boolean, before: () -> Unit): Boolean {
         val job = if (cached == null) pending.remove(text) else null

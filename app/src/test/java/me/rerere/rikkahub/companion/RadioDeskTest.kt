@@ -64,13 +64,14 @@ class RadioDeskTest {
                 else -> """{"subject":"题","leads":["人物"],"angle":"切入","points":[{"title":"甲","content":"甲"},{"title":"乙","content":"乙"}]}"""
             }
         }, { false }, { error("联网关闭") }, { emptyList() }, { null }, {})
-        val first = radio.next(this); radio.aired(first)
+        suspend fun firstLine() = radio.draft(radio.prepare(this).id.beats.last).first()
+        val first = firstLine(); radio.aired(first)
         assertFalse(radio.owesSong); assertTrue(d.current!!.opened)
         radio.interrupt(); radio.reply("今天这件事", null)
         assertEquals(Show.origin, d.current?.id)
-        val rest = radio.next(this); assertEquals("续讲", rest.text); radio.aired(rest)
+        val rest = firstLine(); assertEquals("续讲", rest.text); radio.aired(rest)
         assertTrue(radio.owesSong); assertEquals(1,d.current?.next)
-        radio.crossed(this, ""); radio.aired(radio.next(this)); assertNull(d.current)
+        radio.crossed(""); radio.aired(firstLine()); assertNull(d.current)
     }
     @Test fun queueAndRetarget() = runBlocking {
         val songs = listOf(Tune("甲"), Tune("乙"), Tune("丙"))
