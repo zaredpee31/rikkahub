@@ -19,7 +19,9 @@ import kotlinx.serialization.encodeToString
 @Serializable internal data class Bulletin(val topics: List<NewsItem>)
 
 internal inline fun <reified T> readRadioObject(raw: String): T? = runCatching {
-    val text = raw.substringAfter('{', "").substringBeforeLast('}', "")
+    // Strip markdown code fences that some models or relays wrap around JSON.
+    val stripped = raw.replace(Regex("(?m)^```\w*\s*$"), "").trim()
+    val text = stripped.substringAfter('{', "").substringBeforeLast('}', "")
     radioJson.decodeFromString<T>("{$text}")
 }.getOrNull()
 
