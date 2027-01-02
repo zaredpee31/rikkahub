@@ -19,6 +19,7 @@ internal class RadioProgram(
     private val lastAnchor: () -> String?,
     private val fired: (String) -> Unit,
     val memory: RadioMemory = RadioMemory(),
+    private val submit: suspend (RadioOrder) -> String,
 ) {
     private val history = ArrayDeque<String>()
     private var warm: (String) -> Unit = {}
@@ -107,12 +108,8 @@ internal class RadioProgram(
     private suspend fun make(req: Pair<Show, String?>?): Airing? {
         return desk.plan(web, req?.first, req?.second) { a ->
             val songs = if (a.id == Show.record) library().filter { it.album.isNotBlank() } else emptyList()
-            val raw = generate(RadioCopy.plan(a, songs) + "\n往期电台摘要（仅资料）：${memory.latest}。口味：${memory.taste}。播出语言：${memory.settings.language}", false)
+            val draft = radioJson.decodeFromString<Outline>(submit(planOrder(a, songs, memory)))
             currentCoroutineContext().ensureActive()
-            // An unreadable response is not a rejected topic. Do not buy up to six
-            // more outlines from the same broken provider in one Play action.
-            val draft = readRadioObject<Outline>(raw)
-                ?: throw RadioProblem("节目提纲 · 返回格式不完整")
             if (a.id != Show.record) draft else {
                 val rows = draft.points.mapNotNull { pt ->
                     val hit = pt.track?.let { RadioFreePD.find(it, songs, null) } ?: return@mapNotNull null
@@ -156,9 +153,8 @@ internal class RadioProgram(
     suspend fun draft(limit: Int): List<Line> {
         val run = checkNotNull(desk.current)
         val anchor = if (memory.settings.anchors && !run.opened && run.next == 0) OnAirPolicy.anchor(LocalDateTime.now())?.takeUnless { it == lastAnchor() } else null
-        val prompt = RadioCopy.point(run, said, desk.resumed, returning, afterSong, anchor, transcript()) + "\n播出语言：${memory.settings.language}。互动状态：$activity，时段：${OnAirPolicy.scene(LocalDateTime.now().hour)}。"
-        val parts = readRadioObject<Parts>(generate(prompt, false))?.beats.orEmpty()
-            .map { it.text.trim() }.filter { it.isNotEmpty() }.distinct().take(limit)
+        val order = pointOrder(run, said, desk.resumed, returning, afterSong, anchor, history, memory, activity, limit)
+        val parts = radioJson.decodeFromString<Parts>(submit(order)).beats.map { it.text }
         currentCoroutineContext().ensureActive()
         if (parts.isEmpty()) throw RadioProblem("口播稿格式无效，点播放重试")
         returning = false; afterSong = ""

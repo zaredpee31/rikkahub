@@ -10,6 +10,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
 // Only a locally chosen category and elapsed time may reach the radio card.
+internal class RadioFormError(val label: String) : Exception(label)
 internal class RadioRequestFailure(val category: String, val seconds: Long) : Exception(category)
 
 private fun category(e: Exception): String {
@@ -50,6 +51,7 @@ internal suspend fun radioRequest(
     } catch (e: Exception) {
         currentCoroutineContext().ensureActive()
         if (e is CancellationException && e !is TimeoutCancellationException) throw e
+        if (e is RadioFormError) throw e
         throw RadioRequestFailure(category(e), elapsed())
     }
     currentCoroutineContext().ensureActive()

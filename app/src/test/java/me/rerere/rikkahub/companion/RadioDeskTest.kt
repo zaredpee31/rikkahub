@@ -1,6 +1,7 @@
 package me.rerere.rikkahub.companion
 
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.*
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -49,9 +50,10 @@ class RadioDeskTest {
         now += 7 * 24 * HOUR_MS + 1; assertEquals(2, open().choices(all, null).size)
     }
     @Test fun pointNotes() {
-        val cue = RadioCopy.point(Airing(Show.origin,draft("茶"),1,true), 2,false,true,"",null,"")
-        assertTrue(cue.contains("材料B") && !cue.contains("材料A")); assertTrue(cue.contains("1 至2"))
-        assertNull(readRadioObject<Outline>("bad"))
+        val order = pointOrder(Airing(Show.origin,draft("茶"),1,true), 2,false,true,"",null, emptyList(), RadioMemory(), "present", 2)
+        val cue = order.ctx.getValue("program").jsonObject
+        assertTrue(cue.toString().contains("材料B") && !cue.toString().contains("材料A"))
+        assertEquals(listOf(1,2), cue.getValue("beats").jsonArray.map { it.jsonPrimitive.int })
         assertEquals("switch_music", readRadioObject<Direction>("""{"text":"好","action":"switch_music"}""")?.action)
     }
     @Test fun pointBoundaryAndReply() = runBlocking {
@@ -60,10 +62,14 @@ class RadioDeskTest {
         val radio = RadioProgram(d, { prompt, _ ->
             when {
                 "本次听众插话" in prompt -> """{"text":"好","action":"request_program","program":"today"}"""
-                "本点笔记" in prompt -> if (made++ == 0) """{"beats":[{"text":"首段"},{"text":"旧稿"}]}""" else """{"beats":[{"text":"续讲"}]}"""
+                else -> error("unexpected text task")
+            }
+        }, { false }, { error("联网关闭") }, { emptyList() }, { null }, {}, submit = { order ->
+            when (order.name) {
+                "emit_talk_beats" -> if (made++ == 0) """{"beats":[{"text":"首段"},{"text":"旧稿"}]}""" else """{"beats":[{"text":"续讲"}]}"""
                 else -> """{"subject":"题","leads":["人物"],"angle":"切入","points":[{"title":"甲","content":"甲"},{"title":"乙","content":"乙"}]}"""
             }
-        }, { false }, { error("联网关闭") }, { emptyList() }, { null }, {})
+        })
         suspend fun firstLine() = radio.draft(radio.prepare(this).id.beats.last).first()
         val first = firstLine(); radio.aired(first)
         assertFalse(radio.owesSong); assertTrue(d.current!!.opened)
@@ -76,19 +82,19 @@ class RadioDeskTest {
     @Test fun queueAndRetarget() = runBlocking {
         val songs = listOf(Tune("甲"), Tune("乙"), Tune("丙"))
         var calls = 0
-        val radio = RadioProgram(d, { _, _ -> calls++; """{"picks":[1,2]}""" }, { false }, { emptyList() }, { songs }, { null }, {})
+        val radio = RadioProgram(d, { _, _ -> calls++; """{"picks":[1,2]}""" }, { false }, { emptyList() }, { songs }, { null }, {}, submit = { error("unexpected form") })
         val first = radio.change(this,null,""); assertEquals(first,radio.atBreak())
         val second = radio.change(this,first,""); assertNotEquals(first,second); assertEquals(1,calls)
         val next = radio.change(this,second,"轻快的"); assertNotEquals(second,next); assertEquals(2,calls)
     }
     @Test fun noTracks() = runBlocking {
-        val radio = RadioProgram(d, { _, _ -> error("空库不选歌") }, { false }, { emptyList() }, { emptyList() }, { null }, {})
+        val radio = RadioProgram(d, { _, _ -> error("空库不选歌") }, { false }, { emptyList() }, { emptyList() }, { null }, {}, submit = { error("unexpected form") })
         assertNull(radio.change(this,null,"")); assertNull(radio.atBreak())
     }
     @Test fun stationUsesFreePdWithoutChatPlayer() = runBlocking {
         val song = requireNotNull(RadioFreePD.parse("And Just Like That\tBryan Teoh\tUpbeat\t\tUpbeat/And%20Just%20Like%20That.mp3"))
         val radio = RadioProgram(d, { _, _ -> error("direct request needs no second model") },
-            { false }, { emptyList() }, { listOf(song) }, { null }, {})
+            { false }, { emptyList() }, { listOf(song) }, { null }, {}, submit = { error("unexpected form") })
         assertEquals(song, radio.change(this, null, "", TrackNote("", "And Just Like That")))
         assertEquals(song, radio.atBreak())
         assertTrue(RadioFreePD.url(song).endsWith("/Upbeat/And%20Just%20Like%20That.mp3"))
@@ -103,10 +109,10 @@ class RadioDeskTest {
     }
     @Test fun incompleteOutlineDoesNotRedrawTopics() = runBlocking {
         var calls = 0
-        val radio = RadioProgram(RadioDesk(null, {}), { _, _ -> calls++; "{\"subject\":" },
-            { false }, { emptyList() }, { emptyList() }, { null }, {})
+        val radio = RadioProgram(RadioDesk(null, {}), { _, _ -> error("no text fallback") },
+            { false }, { emptyList() }, { emptyList() }, { null }, {}, submit = { calls++; throw RadioRequestFailure("交稿字段不符合要求", 1) })
         val failure = runCatching { radio.prepare(this) }.exceptionOrNull()
-        assertTrue(failure is RadioProblem)
+        assertTrue(failure is RadioRequestFailure)
         assertEquals(1, calls)
         assertNull(radio.desk.current)
     }

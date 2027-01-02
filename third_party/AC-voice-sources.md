@@ -33,3 +33,8 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+### Murmur terminal program tools (MIT, same pin and notice above)
+`node tools/murmur/forms.mjs /path/to/murmur [/path/to/deps]` (Node 22.23.5, Zod 4.4.3) reads pinned git objects. `forms.js` contains the upstream catalogue shapes, prompt builders from prompts/{program,talk,persona,profile}, cleanPlan (programs/plan.ts) and cleanBeats (brain/talk-tools.ts). Both tool descriptions and input schemas come from the original tool definitions. Run `node tools/murmur/check-forms.mjs` alongside `node tools/murmur/check.mjs`.
+
+Android has no Claude Agent SDK/Node process. forms-android.js validates the generated schemas' string/array/object subset in QuickJS; RadioForm.kt maps local AC state and uses the selected provider's single terminal tool input. No scanning chat, generic tool execution, SDK retry loop or secondary paid text fallback. Use existing AC names, language, privacy, public-domain/FreePD constraints and independent music controls (remove fixed song per point). Preserve the selected model and streaming settings. Other radio tasks are not converted here.

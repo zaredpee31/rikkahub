@@ -11,8 +11,8 @@ class RadioMemoryTest {
      val desk = RadioDesk(null, {})
      val notes = listOf(RadioPoint("a", "a"), RadioPoint("b", "b"), RadioPoint("c", "c"))
      desk.install(Airing(Show.origin, Outline("abc", "x", notes)))
-     val radio = RadioProgram(desk, { _, _ -> """{"beats":[{"text":"one"},{"text":"two"}]}""" },
-         { false }, { emptyList() }, { emptyList() }, { null }, {})
+     val radio = RadioProgram(desk, { _, _ -> error("no text draft") },
+         { false }, { emptyList() }, { emptyList() }, { null }, {}, submit = { """{"beats":[{"text":"one"},{"text":"two"}]}""" })
      val first = radio.draft(radio.prepare(this).id.beats.last)
      assertEquals(listOf("one", "two"), first.map { it.text })
      radio.aired(first.first()); radio.interrupt()
@@ -20,7 +20,7 @@ class RadioMemoryTest {
  }
  @Test fun endRequiresConfirmation() = kotlinx.coroutines.runBlocking {
      val radio = RadioProgram(RadioDesk(null, {}), { _, _ -> """{"action":"end_broadcast","text":"ok"}""" },
-         { false }, { emptyList() }, { emptyList() }, { null }, {})
+         { false }, { emptyList() }, { emptyList() }, { null }, {}, submit = { error("unexpected form") })
      assertEquals("end_broadcast",radio.reply("结束",null).action)
      assertEquals("end_confirmed",radio.reply("确认",null).action)
  }
